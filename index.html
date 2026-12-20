@@ -4293,7 +4293,7 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
     </div>
 
     <div class="section rate-full" id="rateField">
-      <label class="label-cap">單一式年利率<button type="button" class="yt-cap-max" id="glRateTag" title="點一下填入該數值">默認 2.75 %</button></label>
+      <label class="label-cap">單一式年利率<button type="button" class="yt-cap-max" id="glRateTag" title="點一下填入該數值">默認 3.00 %</button></label>
       <div class="input-box">
         <input type="text" id="rate" class="calc-field" value="" readonly inputmode="none" autocomplete="off">
         <span class="unit">%</span>
@@ -4664,7 +4664,7 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
           <button type="button" class="choice-btn active" data-yt-gen-type="single" aria-pressed="true">單一式利率</button>
           <button type="button" class="choice-btn" data-yt-gen-type="multi" aria-pressed="false">多段式利率</button>
         </div>
-        <label id="ytGenRateLabel" class="yt-gen-rate-label"><span id="ytGenRateLabelMain">單一式年利率</span><span class="yt-gen-rate-scope">（一般貸款／超出優惠額度部分）</span><button type="button" class="yt-cap-max" id="ytGenRateTag" title="點一下填入該數值">默認 2.75 %</button></label>
+        <label id="ytGenRateLabel" class="yt-gen-rate-label"><span id="ytGenRateLabelMain">單一式年利率</span><span class="yt-gen-rate-scope">（一般貸款／超出優惠額度部分）</span><button type="button" class="yt-cap-max" id="ytGenRateTag" title="點一下填入該數值">默認 3.00 %</button></label>
         <div id="ytGenRateSingle" class="input-box">
           <input type="text" id="ytGenRate" class="calc-field" value="" readonly inputmode="none" autocomplete="off">
           <span class="unit">%</span>
@@ -4961,7 +4961,7 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
       </div>
 
       <div class="section rate-full" id="bdRateField">
-        <label class="label-cap">預估年利率<button type="button" class="yt-cap-max" id="bdRateTag" title="點一下填入該數值">默認 2.75 %</button></label>
+        <label class="label-cap">預估年利率<button type="button" class="yt-cap-max" id="bdRateTag" title="點一下填入該數值">默認 3.00 %</button></label>
         <div class="input-box">
           <input type="text" id="bdRate" class="calc-field" value="" readonly inputmode="none" autocomplete="off">
           <span class="unit">%</span>
@@ -7642,7 +7642,8 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.20B";
+const APP_VERSION = "2026.12.20C";
+const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
 { name: '臺北市', amount: '8000', ratio: '40', grace: '0' },
@@ -7706,9 +7707,9 @@ function VERSION_LINE_TEXT() { return '貸款試算 · 更新日 ' + APP_VERSION
   const ALLOWED = new Set(KEYS), TRIAL = new Set(TRIAL_KEYS), PREF = new Set(PREF_KEYS);
   const SHARED = new Set([...PREF_KEYS, ...SETTING_KEYS]), IMPORT = new Set(IMPORT_KEYS);
   const DEFAULTS = {
-    mortgage_defaults_general_v1: { ratio: '80', term: '30', rate: '2.75' },
-    mortgage_defaults_youth_v1: { ratio: '80', term: '30', rate: '2.75' },
-    mortgage_defaults_burden_v1: { ratio: '80', term: '30', rate: '2.75', dti: '50' }
+    mortgage_defaults_general_v1: { ratio: '80', term: '30', rate: String(STANDARD_LOAN_RATE) },
+    mortgage_defaults_youth_v1: { ratio: '80', term: '30', rate: String(STANDARD_LOAN_RATE) },
+    mortgage_defaults_burden_v1: { ratio: '80', term: '30', rate: String(STANDARD_LOAN_RATE), dti: '50' }
   };
   const own = (v, k) => Object.prototype.hasOwnProperty.call(v, k);
   const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -8103,7 +8104,22 @@ function VERSION_LINE_TEXT() { return '貸款試算 · 更新日 ' + APP_VERSION
           if (data.thresholds === undefined) fail('CORRUPT_RECORD', 'Canonical user data exists without thresholds.');
           if (!object(data[ORIGINALS]) || data[ORIGINALS].model !== MODEL || data[ORIGINALS].generation !== existing.generation) fail('CORRUPT_RECORD', 'The original migration archive is missing or inconsistent.');
           const threshold = action(data.thresholds);
-          if (existing.protocol !== 3) { existing.protocol = 3; store.put(existing, RECORD); }
+          // 僅更新系統自動建立、從未修改的舊默認值。已匯入或自行儲存的利率及試算原值不動。
+          const rates = Object.keys(DEFAULTS).filter(key => {
+            const field = key + '.rate', cell = existing.settings[field];
+            if (cell.rev !== 0 || cell.value !== '2.75' || pending?.changes[field] || recovery?.changes[field]) return false;
+            if (existing.migration.source !== 'legacy') return ['fresh', 'reset'].includes(existing.migration.source);
+            const raw = data[ORIGINALS].captured;
+            try {
+              const saved = raw.latest == null ? raw.standalone : JSON.parse(raw.latest).values;
+              return saved[key] == null || !own(JSON.parse(saved[key]), 'rate');
+            } catch (_) { return false; }
+          });
+          if (rates.length) {
+            existing.revision++;
+            for (const key of rates) existing.settings[key + '.rate'] = { value: DEFAULTS[key].rate, rev: existing.revision };
+          }
+          if (existing.protocol !== 3 || rates.length) { existing.protocol = 3; store.put(existing, RECORD); }
           if (threshold.changed) store.put(threshold.record, 'thresholds');
           return { record: existing, value: threshold.value };
         }
@@ -10008,6 +10024,12 @@ function normalizeGeneralFormState(state) {
     const base = out.rate;
     segs = [{ from: 1, to: out.term !== '' ? Number(out.term) * 12 : 0, rate: base }];
   }
+  // 舊版清空留下的隱藏初始列。不可改寫使用中的利率或已記住的分段。
+  if (state.rateType === 'single' && state.rate === '' && state.lastValidMultiRateSegments === null
+      && state.rateSegments?.length === 1 && state.rateSegments[0]?.from === 1
+      && state.rateSegments[0].to === 360 && state.rateSegments[0].rate === '2.75') {
+    segs = [{ from: 1, to: out.term !== '' ? Number(out.term) * 12 : 0, rate: '' }];
+  }
   out.rateSegments = segs;
   // 有任何欄位被修正掉，就不是原本那筆試算了
   out.repaired = invalidNumericType || out.invalidMultiRateState
@@ -10155,6 +10177,7 @@ function enterClearedState(opts) {
   persistClearSnapshot();
 
   clearCalcField($('#price'));
+  syncLastPriceRaw();
   clearCalcField($('#appraisal'));
   clearCalcField($('#ratio'));
   clearCalcField($('#term'));
@@ -10163,7 +10186,7 @@ function enterClearedState(opts) {
 
   method = 'amortize';
   rateType = 'single';
-  rateSegments = [{ from: 1, to: 360, rate: '2.75' }];
+  rateSegments = [{ from: 1, to: 0, rate: '' }];
   lastValidMultiRateSegments = null;
   $$('.choice-btn[data-method]').forEach(b => {
     b.classList.toggle('active', b.dataset.method === 'amortize');
@@ -10954,7 +10977,7 @@ function bindCapBadgeFill() {
     $('#term').dispatchEvent(new Event('input', { bubbles: true }));
   });
   $('#glRateTag')?.addEventListener('click', () => {
-    setCalcFieldStoredValue($('#rate'), getBadgeDefault('general', 'rate', 2.75));
+    setCalcFieldStoredValue($('#rate'), getBadgeDefault('general', 'rate', STANDARD_LOAN_RATE));
     $('#rate').dispatchEvent(new Event('input', { bubbles: true }));
   });
 }
@@ -16569,9 +16592,10 @@ function syncLastPriceRaw() { lastPriceRaw = getCalcFieldRawString($('#price'));
 $('#price').addEventListener('input', () => {
   const now = getCalcFieldRawString($('#price'));
   if (now !== lastPriceRaw) {
+    const hadPrice = Number(lastPriceRaw) > 0; // 首次填有效總價時保留先填的鑑價。
     lastPriceRaw = now;
     const ap = $('#appraisal');
-    if (ap && getCalcFieldRawString(ap) !== '') clearCalcField(ap);
+    if (hadPrice && ap && getCalcFieldRawString(ap) !== '') clearCalcField(ap);
   }
   applyCapsWithFlash(); updateAmount(); maybeRecalc();
 });
@@ -17752,6 +17776,10 @@ window.addEventListener('resize', scheduleFitPaymentTable);
         return normalized;
       });
     }
+    // 舊版清空後未編輯的隱藏初始列，保留自訂、已切換及待使用者確認的資料。
+    if (o.bdRateType === 'single' && o.segsTouched === false && o.f?.['#bdRate'] === ''
+        && issues.length === 0 && rows?.length === 1 && rows[0].from === 1
+        && rows[0].to === 0 && rows[0].rate === '2.75') result.bdSegs[0].rate = '';
     return result;
   }
   function bdForgetIssue(path) {
@@ -19310,7 +19338,7 @@ window.addEventListener('resize', scheduleFitPaymentTable);
       B('#bdGrace').dispatchEvent(new Event('input', { bubbles: true }));
     });
   }
-  [['#bdDtiTag', '#bdDti', 50, 'dti'], ['#bdRateTag', '#bdRate', 2.75, 'rate'], ['#bdTermTag', '#bdTerm', 30, 'term']]
+  [['#bdDtiTag', '#bdDti', 50, 'dti'], ['#bdRateTag', '#bdRate', STANDARD_LOAN_RATE, 'rate'], ['#bdTermTag', '#bdTerm', 30, 'term']]
     .forEach(([tag, field, val, key]) => {
       const t = B(tag);
       if (!t) return;
@@ -19573,7 +19601,7 @@ window.addEventListener('resize', scheduleFitPaymentTable);
       if (next === bdRateType && !bdStoredIssues.some(x => x.path === 'bdRateType')) return;
       bdRateType = next; bdForgetIssue('bdRateType');
       /* 還沒動過分段就把單一利率帶過去：使用者剛把 2% 填在上面，切過來卻看到
-         內建的 2.75%，會以為算錯了。動過之後就尊重使用者自己的設定。 */
+         不同的利率，會以為算錯了。動過之後就尊重使用者自己的設定。 */
       if (next === 'multi' && !segsTouched) {
         const r0 = raw(B('#bdRate'));
         if (r0 !== '') bdSegs.forEach((sg) => { sg.rate = r0; });
@@ -19628,7 +19656,7 @@ window.addEventListener('resize', scheduleFitPaymentTable);
     bdMethod = 'amortize';
     bdRatioWanted = 80;
     bdRateType = 'single';
-    bdSegs = [{ from: 1, to: 0, rate: '2.75' }];
+    bdSegs = [{ from: 1, to: 0, rate: '' }];
     segsTouched = false;
     syncIncomeUnitField();
     syncRateUI();
@@ -20332,7 +20360,7 @@ window.addEventListener('resize', () => {
     onChange();
   });
   Y('#ytGenRateTag')?.addEventListener('click', () => {
-    setCalcFieldStoredValue(Y('#ytGenRate'), getBadgeDefault('youth', 'rate', 2.75));clearYouthIssue('#ytGenRate');
+    setCalcFieldStoredValue(Y('#ytGenRate'), getBadgeDefault('youth', 'rate', STANDARD_LOAN_RATE));clearYouthIssue('#ytGenRate');
     onChange({target:Y('#ytGenRate')});
   });
   Y('#ytGraceMax')?.addEventListener('click', () => {
@@ -22754,14 +22782,14 @@ function getBadgeDefault(mode, key, fallback) {
   const SPECS = [
     ['general', 'ratio', 'glRatioMax', 80, 100, 0, '%', '一般貸款・貸款成數'],
     ['general', 'term', 'glTermTag', 30, 60, 0, '年', '一般貸款・貸款年限'],
-    ['general', 'rate', 'glRateTag', 2.75, 16, 3, '%', '一般貸款・單一式年利率'],
+    ['general', 'rate', 'glRateTag', STANDARD_LOAN_RATE, 16, 3, '%', '一般貸款・單一式年利率'],
     ['youth', 'ratio', 'ytRatioTag', 80, 100, 0, '%', '新青安・貸款成數'],
     ['youth', 'term', 'ytTermMax', 30, 40, 0, '年', '新青安・貸款年限'],
-    ['youth', 'rate', 'ytGenRateTag', 2.75, 16, 3, '%', '新青安・一般貸款年利率'],
+    ['youth', 'rate', 'ytGenRateTag', STANDARD_LOAN_RATE, 16, 3, '%', '新青安・一般貸款年利率'],
     ['burden', 'ratio', 'bdRatioTag', 80, 100, 0, '%', '個人評估・貸款成數'],
     ['burden', 'term', 'bdTermTag', 30, 40, 0, '年', '個人評估・貸款年限'],
     ['burden', 'dti', 'bdDtiTag', 50, 100, 4, '%', '個人評估・收支比'],
-    ['burden', 'rate', 'bdRateTag', 2.75, 16, 3, '%', '個人評估・年利率']
+    ['burden', 'rate', 'bdRateTag', STANDARD_LOAN_RATE, 16, 3, '%', '個人評估・年利率']
   ].map(([mode, key, id, factory, max, decimals, unit, title]) =>
     Object.freeze({ mode, key, id, factory, max, decimals, unit, title }));
   const MODES = ['general', 'youth', 'burden'];
@@ -22806,7 +22834,9 @@ function getBadgeDefault(mode, key, fallback) {
       if (!button) return;
       // 成數上限仍由原控制器判斷；此處只更新未受限時的默認標籤。
       if (spec.key === 'ratio' && /^上限\s/.test(button.textContent)) return;
-      button.textContent = '默認 ' + values[spec.mode][spec.key] + ' ' + spec.unit;
+      const value = values[spec.mode][spec.key];
+      const label = spec.key === 'rate' && Number(value) === STANDARD_LOAN_RATE ? STANDARD_LOAN_RATE.toFixed(2) : value;
+      button.textContent = '默認 ' + label + ' ' + spec.unit;
     });
   }
   window.__loanDefaultBadges = Object.freeze({
