@@ -2015,7 +2015,9 @@ if ("serviceWorker" in navigator) {
        （實測 390×844 第 3 組金額欄下緣 581px、鍵盤頂 482px、卡片捲動 115/115）。
        依實際鍵盤上緣限制卡片高度。卡片留在原位，碰到鍵盤才往上移，
        空間不足的長表單靠上對齊，繼續在卡片內捲動。 */
-    .yt-set.calc-kb-open { align-items: flex-start; padding-top: 10px; }
+    .yt-set.calc-kb-open { align-items: flex-start; padding-top: var(--set-kb-native-top, 10px); }
+    /* 鍵盤上方連標題加一個欄位都放不下時，讓標題跟著內容捲動。 */
+    .yt-set.calc-kb-open.calc-title-flow .yt-set-title { position: static; }
     .yt-set.calc-kb-open > .yt-set-card,
     .yt-set.calc-kb-open > .gl-set-card { max-height: var(--set-kb-max, 92dvh); }
     .yt-set.calc-kb-open:has(.calc-field.calc-active) { padding-top: var(--set-kb-top, 10px); }
@@ -7654,7 +7656,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.21C";
+const APP_VERSION = "2026.12.21D";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -10147,7 +10149,6 @@ function applyFormState(state) {
   const capsChanged = applyLuxCaps();
   const sanitized = sanitizeGeneralInputsAgainstCurrentCaps();
   const touchedByCaps = capsChanged || sanitized;
-  syncLastPriceRaw();
   updateAmount();
   const mustHide = state.resultsMustHide === true || touchedByCaps;
   if (state.resultsVisible === true && !mustHide
@@ -10193,7 +10194,6 @@ function enterClearedState(opts) {
   persistClearSnapshot();
 
   clearCalcField($('#price'));
-  syncLastPriceRaw();
   clearCalcField($('#appraisal'));
   clearCalcField($('#ratio'));
   clearCalcField($('#term'));
@@ -12719,10 +12719,11 @@ function scrollCalcTabFieldIntoView(el) {
     document.body.classList.toggle('calc-header-flow', needsFlow && !scaled);
     const pinned = sticky && ['sticky', 'fixed'].includes(getComputedStyle(sticky).position);
     const contentTop = Math.max(viewportTop, pinned && !scaled ? sticky.getBoundingClientRect().bottom : viewportTop);
-    const gapScale = Math.min(1, Math.max(0, keyboardTop - contentTop - field.height) / 36);
+    const group = bounds();
+    const rect = group.height > keyboardTop - contentTop ? el.getBoundingClientRect() : group;
+    const gapScale = Math.min(1, Math.max(0, keyboardTop - contentTop - rect.height) / 36);
     const top = contentTop + 12 * gapScale;
     const bottom = keyboardTop - 24 * gapScale;
-    const rect = bounds();
     let delta = Math.max(0, rect.bottom - bottom);
     if (rect.top - delta < top) delta = rect.top - top;
     const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
@@ -12834,33 +12835,40 @@ function applyOverlayCardKeyboardSpace(el) {
     const rect = dlg.getBoundingClientRect();
     const scale = dlg.offsetHeight > 0 ? rect.height / dlg.offsetHeight : 1;
     if (!(scale > 0)) return;
-    const bottom = (kbTop - rect.top) / scale - 12;
-    const room = Math.floor(bottom - 10);
-    if (room < 48) return;
+    const available = (kbTop - rect.top) / scale;
+    // 特小視窗先縮減上下留白，保留輸入框本身的高度。
+    const spare = Math.max(0, available - Math.max(48, el.offsetHeight + 8));
+    const pad = Math.min(10, spare / 2);
+    const bottom = available - Math.min(12, spare - pad);
+    const room = Math.floor(bottom - pad);
+    if (room <= 0) return;
     dlg.classList.toggle('calc-kb-open', true);
     dlg.style.setProperty('--set-kb-max', room + 'px');
+    const title = card.querySelector('.yt-set-title');
+    dlg.classList.toggle('calc-title-flow', !!title && room < title.offsetHeight + el.offsetHeight + 14);
     const cardHeight = anchor.useOffset ? card.offsetHeight : card.getBoundingClientRect().height / scale;
     // 每次都由開啟前的位置重算；切欄或 resize 不累計先前的上移。
     const preferredTop = anchor.top + (dlg.offsetHeight - anchor.height) / 2;
-    const top = Math.max(10, Math.min(preferredTop, bottom - cardHeight));
+    const top = Math.max(pad, Math.min(preferredTop, bottom - cardHeight));
     dlg.style.setProperty('--set-kb-top', top + 'px');
     return;
   }
   const dlgTop = dlg.getBoundingClientRect().top;
-  const padTop = 10, gap = 12;
+  const padTop = Math.max(0, measureKeyboardAnchor().viewportTop - dlgTop) + 10, gap = 12;
   /* 實際可用高度就是鍵盤上緣到視窗起點之間那一段。
      舊版硬給 Math.max(200, …)：320×568 時鍵盤高 382px，扣掉起點與間距只剩 164px，
      卻被拉回 200px，卡片底部落到 210px，末欄（寬限期上限）已經捲到最大值仍差約 23px。
      下限不能大於可用範圍——寧可卡片矮一點，也不能讓正在編輯的欄位永遠捲不出來。 */
   const room = Math.round(kbTop - dlgTop - padTop - gap);
   if (room < 48) return;                    // 空間小到放不下一列，維持原樣不硬套
-  const avail = Math.min(room, Math.max(120, room));
   dlg.classList.toggle('calc-kb-open', true);
-  dlg.style.setProperty('--set-kb-max', avail + 'px');
+  dlg.style.setProperty('--set-kb-native-top', padTop + 'px');
+  dlg.style.setProperty('--set-kb-max', room + 'px');
 }
 function clearOverlayCardKeyboardSpace() {
   document.querySelectorAll('.yt-set.calc-kb-open').forEach((d) => {
-    d.classList.remove('calc-kb-open');
+    d.classList.remove('calc-kb-open', 'calc-title-flow');
+    d.style.removeProperty('--set-kb-native-top');
     d.style.removeProperty('--set-kb-max');
     d.style.removeProperty('--set-kb-top');
   });
@@ -12934,12 +12942,14 @@ function scrollOverlayFieldIntoView(el) {
        輸入框 48.47～87.47px、標題下緣 59.47px，上半被蓋住。
        捲入目標要連欄位的標籤一起帶出來，不是只讓數字框露出來。 */
     const title = card.querySelector('.yt-set-title, .gl-set-title');
-    const titleBottom = title ? title.getBoundingClientRect().bottom : cr.top;
-    const visTop = Math.max(cr.top, titleBottom, measureKeyboardAnchor().viewportTop) + 8;
+    const titleBottom = title && getComputedStyle(title).position === 'sticky' ? title.getBoundingClientRect().bottom : cr.top;
+    const edge = Math.max(cr.top, titleBottom, measureKeyboardAnchor().viewportTop);
+    const kbTop = getCalcContentBottom();
+    const visBottom = Math.min(cr.bottom, kbTop, Math.max(kbTop - 16, edge + r.height + 4));
+    const visTop = edge + Math.min(8, Math.max(0, visBottom - edge - r.height));
     const label = el.closest('.field, .yt-set-row, .gl-set-row') || el;
-    const lr = label.getBoundingClientRect();
-    const topEdge = Math.min(r.top, lr.top);
-    const visBottom = Math.min(cr.bottom, getCalcContentBottom() - 16);
+    const labelTop = Math.min(r.top, label.getBoundingClientRect().top);
+    const topEdge = r.bottom - labelTop <= visBottom - visTop ? labelTop : r.top;
     let d = 0;
     if (r.bottom > visBottom) d = r.bottom - visBottom;
     else if (topEdge < visTop) d = topEdge - visTop;
@@ -13000,10 +13010,12 @@ function scrollCalcTriggerIntoView(el) {
     document.body.classList.toggle('calc-header-flow', needsFlow && !scaled);
     const pinned = sticky && ['sticky', 'fixed'].includes(getComputedStyle(sticky).position);
     const stickyH = pinned && !scaled ? Math.max(viewportTop, sticky.getBoundingClientRect().bottom) : viewportTop;
-    const gapScale = Math.min(1, Math.max(0, contentBottom - stickyH - bounds.height) / (padTop + padBottom));
+    // 換行的利率列可能比鍵盤上方還高，此時只對齊當前欄位，避免來回追逐整列的上下緣。
+    const group = getCalcMainFieldBounds(el);
+    const rect = group.height > contentBottom - stickyH ? el.getBoundingClientRect() : group;
+    const gapScale = Math.min(1, Math.max(0, contentBottom - stickyH - rect.height) / (padTop + padBottom));
     const visibleTop = stickyH + padTop * gapScale;
     const visibleBottom = contentBottom - padBottom * gapScale;
-    const rect = getCalcMainFieldBounds(el);
     let desiredScrollY = window.scrollY;
 
     if (rect.bottom > visibleBottom) {
@@ -13087,6 +13099,31 @@ function scrollCalcNativeSheetFieldIntoView(el, anchor, contentBottom) {
   return true;
 }
 
+function keepRegionNameVisible(el, card, anchor, bottom) {
+  const cr = card.getBoundingClientRect();
+  const title = card.querySelector('.yt-set-title');
+  const actions = card.querySelector('.gl-set-actions');
+  const top = Math.max(anchor.viewportTop, cr.top, title?.getBoundingClientRect().bottom || cr.top) + 8;
+  const limit = Math.min(bottom, cr.bottom - 8, actions ? actions.getBoundingClientRect().top - 8 : Infinity);
+  const group = getCalcMainFieldBounds(el);
+  const field = group.height <= limit - top ? group : el.getBoundingClientRect();
+  const delta = Math.min(field.top - top, Math.max(0, field.bottom - limit));
+  if (Math.abs(delta) > 1) card.scrollTop += delta;
+}
+
+function fitQuickYearEditor(anchor) {
+  const dlg = document.getElementById('quickTableYearDialog');
+  if (!dlg || dlg.hidden) return;
+  // 系統鍵盤只縮小可視範圍時，保留遮罩大小，在可視區內置中表單。
+  const rect = dlg.getBoundingClientRect();
+  const top = Math.max(0, anchor.viewportTop - rect.top);
+  const bottom = Math.max(0, rect.bottom - anchor.viewportBottom);
+  dlg.style.paddingTop = top > 2 ? (top + 20) + 'px' : '';
+  dlg.style.paddingBottom = bottom > 2 ? (bottom + 20) + 'px' : '';
+  const form = dlg.querySelector('.qt-year-card');
+  form.style.maxHeight = top > 2 || bottom > 2 ? '100%' : '';
+}
+
 function scrollCalcNativeFieldIntoView() {
   if (!isCalcGeometryReady()) return;
   const state = getCalcViewportState();
@@ -13096,17 +13133,22 @@ function scrollCalcNativeFieldIntoView() {
   const noticeTop = typeof loanNotifications !== 'undefined' ? loanNotifications.getTop() : null;
   const obscured = Number.isFinite(noticeTop) || anchor.viewportBottom < anchor.bottom - 2;
   if (state.nativeSheet && (!editable || !obscured || !state.nativeSheet.sheet.contains(el))) clearCalcNativeSheetSpace();
+  fitQuickYearEditor(anchor);
+  const region = editable && el.closest('.gl-name-box') && el.closest('.yt-set-card');
   if (!editable || !obscured || !el.getBoundingClientRect().height) {
     if (state.nativeAvoidance) {
       clearCalcKeyboardBodyPad();
       state.nativeAvoidance = false;
     }
+    // 有些系統會連整個視窗一起縮小，仍須避開卡片的固定按鈕列。
+    if (region && el.getBoundingClientRect().height) keepRegionNameVisible(el, region, anchor, anchor.viewportBottom - 12);
     return;
   }
   state.nativeAvoidance = true;
   if (scrollCalcNativeSheetFieldIntoView(el, anchor, getCalcContentBottom())) return;
   const card = el.closest('.yt-set-card');
   if (card) applyOverlayCardKeyboardSpace(el);
+  if (region) return keepRegionNameVisible(el, region, anchor, getCalcContentBottom() - 12);
   const field = getCalcMainFieldBounds(el);
   const bottom = getCalcContentBottom() - 12;
   if (card) {
@@ -16704,20 +16746,18 @@ function renderRateRows() {
   syncAddRateButton();
 }
 
-/* 換一間房才會重打總價，原本的鑑價一定是舊的；數值真的變了才清，
-   避免只是修正輸入時把鑑價一起帶走。反向不成立：改鑑價不動總價。 */
-/* 只有使用者真的把總價從一個正式值改成另一個正式值，才視為換了一間房、清掉鑑價。
-   套用保存狀態或清空／恢復之後必須重新對齊，否則重開 App 點一下總價就會誤清鑑價。 */
-let lastPriceRaw = getCalcFieldRawString($('#price'));
-function syncLastPriceRaw() { lastPriceRaw = getCalcFieldRawString($('#price')); }
+/* 只比對本次開鍵盤前與提交後的總價。首次填入、改價或清空才移除同模式鑑價。
+   按元比較，等值算式、單純開關鍵盤、載入與還原資料不清除。 */
+function clearAppraisalOnPriceEdit(price, appraisal) {
+  if (price !== calcKeyboard.inputEl) return false;
+  const before = wanStringToYuan(calcKeyboard.prevValid) || 0;
+  const after = wanStringToYuan(getCalcFieldRawString(price)) || 0;
+  if (before === after) return false;
+  clearCalcField(appraisal);
+  return true;
+}
 $('#price').addEventListener('input', () => {
-  const now = getCalcFieldRawString($('#price'));
-  if (now !== lastPriceRaw) {
-    const hadPrice = Number(lastPriceRaw) > 0; // 首次填有效總價時保留先填的鑑價。
-    lastPriceRaw = now;
-    const ap = $('#appraisal');
-    if (hadPrice && ap && getCalcFieldRawString(ap) !== '') clearCalcField(ap);
-  }
+  clearAppraisalOnPriceEdit($('#price'), $('#appraisal'));
   applyCapsWithFlash(); updateAmount(); maybeRecalc();
 });
 $('#appraisal').addEventListener('input', () => {
@@ -17794,7 +17834,6 @@ if (persistedFormState) {
    兩邊可能互相矛盾。啟動時無條件依目前有效上限合法化一次。 */
 formStateReady = true;
 sanitizeGeneralInputsAgainstCurrentCaps();
-syncLastPriceRaw();
 persistFormState();
 updateClearRestoreBtns();
 updateCalcButton();
@@ -21712,6 +21751,7 @@ window.addEventListener('resize', () => {
   function onChange(e) {
     const t = e && e.target;
     if(t && FIELDS.includes('#'+t.id))clearYouthIssue('#'+t.id);
+    if (t && t.id === 'ytPrice' && clearAppraisalOnPriceEdit(t, Y('#ytAppraisal'))) clearYouthIssue('#ytAppraisal');
     if (t && t === Y('#ytAppraisal')) normalizeApprZero();
     if (t && t === Y('#ytBase')) {
       const nowRaw = raw(Y('#ytBase'));
@@ -23370,6 +23410,8 @@ function quickTablePayment(rateIndex, years, rounding) {
   function closeEditor(restore = true) {
     if (editor.hidden) return null;
     cancelContact(); beginAppModalClose(editor); editor.classList.remove('show'); editor.hidden = true;
+    editor.style.paddingTop = editor.style.paddingBottom = '';
+    editor.querySelector('.qt-year-card').style.maxHeight = '';
     const button = restore && editing && !sheet.hidden ? cards.querySelector(`.qt-year[data-qt-group="${editing.group}"][data-qt-col="${editing.col}"]`) : null;
     if (button) {
       button.classList.toggle('qt-pointer-return', !editing.keyboard);
