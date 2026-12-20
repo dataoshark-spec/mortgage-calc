@@ -2013,14 +2013,12 @@ if ("serviceWorker" in navigator) {
     /* 計算鍵盤開在設定視窗裡的欄位時：
        置中會讓卡片下半截被鍵盤蓋住，而卡片內部捲動已經到底也救不回來
        （實測 390×844 第 3 組金額欄下緣 581px、鍵盤頂 482px、卡片捲動 115/115）。
-       改成靠上對齊，並由 JS 依「實際鍵盤頂端」算出可用高度寫進 --set-kb-max，
-       不再沿用固定扣 382px 的假設。 */
+       依實際鍵盤上緣限制卡片高度。卡片留在原位，碰到鍵盤才往上移，
+       空間不足的長表單靠上對齊，繼續在卡片內捲動。 */
     .yt-set.calc-kb-open { align-items: flex-start; padding-top: 10px; }
     .yt-set.calc-kb-open > .yt-set-card,
     .yt-set.calc-kb-open > .gl-set-card { max-height: var(--set-kb-max, 92dvh); }
-    @media (hover: hover) and (pointer: fine) {
-      .yt-set.calc-kb-open:has(.calc-field.calc-active) { padding-top: var(--set-kb-top, 10px); }
-    }
+    .yt-set.calc-kb-open:has(.calc-field.calc-active) { padding-top: var(--set-kb-top, 10px); }
     .yt-set-card {
       width: 100%;
       max-width: 360px;
@@ -7656,7 +7654,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.21B";
+const APP_VERSION = "2026.12.21C";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -12810,18 +12808,20 @@ function getCalcKeyboardOverlayHeight() {
 /* 設定視窗（高價住宅／貸款戶數／購屋縣市／持買比率／預設基準利率共用同一組 .yt-set）
    在鍵盤開啟時，依實際量到的鍵盤頂端縮小卡片可用高度，
    讓內部捲動範圍足以把正在編輯的欄位帶到鍵盤上方。 */
-let desktopOverlayKeyboardAnchor = null;
+let overlayKeyboardAnchor = null;
 function prepareOverlayCardKeyboardSpace(el) {
-  desktopOverlayKeyboardAnchor = null;
-  if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+  overlayKeyboardAnchor = null;
   const card = el && el.closest('.yt-set-card');
   const dlg = card && card.parentElement;
   if (!card || !dlg || !dlg.classList.contains('yt-set')) return;
   const rect = dlg.getBoundingClientRect();
   const scale = dlg.offsetHeight > 0 ? rect.height / dlg.offsetHeight : 1;
   if (!(scale > 0)) return;
-  desktopOverlayKeyboardAnchor = {
-    dlg, top: (card.getBoundingClientRect().top - rect.top) / scale, height: dlg.offsetHeight
+  // 觸控時可能在開窗動畫結束前點入。使用排版位置，避免把縮放中的卡片當成原位。
+  const useOffset = card.offsetParent === dlg && !window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+  overlayKeyboardAnchor = {
+    dlg, useOffset, height: dlg.offsetHeight,
+    top: useOffset ? card.offsetTop : (card.getBoundingClientRect().top - rect.top) / scale
   };
 }
 function applyOverlayCardKeyboardSpace(el) {
@@ -12829,8 +12829,8 @@ function applyOverlayCardKeyboardSpace(el) {
   const dlg = card && card.parentElement;
   if (!card || !dlg || !dlg.classList.contains('yt-set')) return;
   const kbTop = getCalcContentBottom();
-  const anchor = desktopOverlayKeyboardAnchor;
-  if (window.matchMedia('(hover: hover) and (pointer: fine)').matches && anchor && anchor.dlg === dlg) {
+  const anchor = overlayKeyboardAnchor;
+  if (anchor && anchor.dlg === dlg) {
     const rect = dlg.getBoundingClientRect();
     const scale = dlg.offsetHeight > 0 ? rect.height / dlg.offsetHeight : 1;
     if (!(scale > 0)) return;
@@ -12839,7 +12839,7 @@ function applyOverlayCardKeyboardSpace(el) {
     if (room < 48) return;
     dlg.classList.toggle('calc-kb-open', true);
     dlg.style.setProperty('--set-kb-max', room + 'px');
-    const cardHeight = card.getBoundingClientRect().height / scale;
+    const cardHeight = anchor.useOffset ? card.offsetHeight : card.getBoundingClientRect().height / scale;
     // 每次都由開啟前的位置重算；切欄或 resize 不累計先前的上移。
     const preferredTop = anchor.top + (dlg.offsetHeight - anchor.height) / 2;
     const top = Math.max(10, Math.min(preferredTop, bottom - cardHeight));
@@ -12864,7 +12864,7 @@ function clearOverlayCardKeyboardSpace() {
     d.style.removeProperty('--set-kb-max');
     d.style.removeProperty('--set-kb-top');
   });
-  desktopOverlayKeyboardAnchor = null;
+  overlayKeyboardAnchor = null;
 }
 
 // 通知層監聽 body 及設定窗的 class。重複 add 已存在的 class 仍會通知觀察器，
