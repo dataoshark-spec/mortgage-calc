@@ -7642,7 +7642,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.20C";
+const APP_VERSION = "2026.12.20D";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -11996,6 +11996,15 @@ function calcNormalizeExactForField(input, r) {
   return calcExactAtPrecision(r, visibleDecimalsOf(input), calcFieldRounds(input));
 }
 
+// 同一次鍵盤提交仍依序發出 input 和 change，讓其他訂閱者收到完整通知。
+const calcPairedChanges = new WeakSet();
+function dispatchCalcCommit(input) {
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  const change = new Event('change', { bubbles: true });
+  calcPairedChanges.add(change);
+  input.dispatchEvent(change);
+}
+
 function calcCommitValue(rawExpr) {
   const input = calcKeyboard.inputEl;
   if (!input) return;
@@ -12003,8 +12012,7 @@ function calcCommitValue(rawExpr) {
   const raw = String(rawExpr ?? '').trim();
   if (raw === '') {
     setCalcFieldStoredValue(input, '');
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    input.dispatchEvent(new Event('change', { bubbles: true }));
+    dispatchCalcCommit(input);
     syncCalcFieldSideEffects(input);
     calcKeyboard.exprFull = null;
     return;
@@ -12033,8 +12041,7 @@ function calcCommitValue(rawExpr) {
     if (!calcKeyboard.allowNegative && (exactRat ? exactRat.n < 0n : fullNum < 0)) {
       setCalcFieldStoredValue(input, '');
       showToast('', { hint: true, hintHtml: NEGATIVE_INPUT_HINT_HTML });
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.dispatchEvent(new Event('change', { bubbles: true }));
+      dispatchCalcCommit(input);
       calcKeyboard.exprFull = null;
       return;
     }
@@ -12055,8 +12062,7 @@ function calcCommitValue(rawExpr) {
       showToast('', { hint: true, multiline: true,
         hintHtml: hintLines(strictIntegerHint(input), '已清空，請重新輸入') });
       calcKeyboard.exprFull = null;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.dispatchEvent(new Event('change', { bubbles: true }));
+      dispatchCalcCommit(input);
       syncCalcFieldSideEffects(input);
       return;
     }
@@ -12067,8 +12073,7 @@ function calcCommitValue(rawExpr) {
       showToast('', { hint: true, multiline: true,
         hintHtml: hintLines('成數上限請輸入 1%～100%', '留白代表不設限') });
       calcKeyboard.exprFull = null;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.dispatchEvent(new Event('change', { bubbles: true }));
+      dispatchCalcCommit(input);
       syncCalcFieldSideEffects(input);
       return;
     }
@@ -12081,8 +12086,7 @@ function calcCommitValue(rawExpr) {
         hintHtml: hintLines('此欄位不接受負數', '已清空，請重新輸入') });
       calcKeyboard.exprFull = null;
       calcKeyboard.exactHead = null;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.dispatchEvent(new Event('change', { bubbles: true }));
+      dispatchCalcCommit(input);
       syncCalcFieldSideEffects(input);
       return;
     }
@@ -12092,8 +12096,7 @@ function calcCommitValue(rawExpr) {
       clearCalcField(input);
       calcPrecisionToast();
       calcKeyboard.exprFull = null;
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      input.dispatchEvent(new Event('change', { bubbles: true }));
+      dispatchCalcCommit(input);
       syncCalcFieldSideEffects(input);
       return;
     }
@@ -12121,8 +12124,7 @@ function calcCommitValue(rawExpr) {
   }
 
   calcKeyboard.exprFull = null;
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  input.dispatchEvent(new Event('change', { bubbles: true }));
+  dispatchCalcCommit(input);
   syncCalcFieldSideEffects(input);
 }
 
@@ -16393,6 +16395,56 @@ function renderPeriodLines() {
   scheduleFitPaymentTable();
 }
 
+// 三模式共用。年、期數或欄位結構改變時交回原本的完整排版。
+// 只重用表格節點，不快取試算值。畫面及匯出都讀取同一份完整明細。
+function refreshYearDetails(box, byYear, format, source, openYears) {
+  const years = Object.keys(byYear);
+  if (!years.length || box.childElementCount !== years.length) return false;
+  const write = (cell, text) => {
+    const node = cell.firstChild;
+    if (node && node.nodeType === 3 && !node.nextSibling) {
+      if (node.data !== text) node.data = text;
+    } else {
+      cell.textContent = text;
+    }
+  };
+  let cumulative = 0;
+  for (let i = 0; i < years.length; i++) {
+    const key = years[i], rows = byYear[key], item = box.children[i];
+    const summary = item.querySelector('.year-summary');
+    const body = item.querySelector('tbody');
+    if (!summary || !body || body.rows.length !== rows.length ||
+        item.querySelector('.year-title')?.textContent !== '第 ' + key + ' 年') return false;
+    if (source) {
+      const indicator = item.querySelector('.yt-year-source-indicator');
+      if (!indicator || item.dataset.year !== key) return false;
+      if (indicator.dataset.source !== source) {
+        indicator.dataset.source = source;
+        indicator.querySelectorAll('.yt-year-source-dot').forEach(dot => {
+          dot.classList.toggle('is-active', dot.dataset.source === source);
+        });
+      }
+    }
+    item.classList.toggle('open', !!openYears?.has(key));
+    let total = 0;
+    for (let j = 0; j < rows.length; j++) {
+      const r = rows[j], tr = body.rows[j], cells = tr.cells;
+      if (cells.length !== 6 || cells[0].textContent !== String(r.period) ||
+          (source && tr.dataset.period !== String(r.period))) return false;
+      total += r.payment;
+      cumulative += r.interest;
+      write(cells[1], format(r.payment));
+      write(cells[2], format(r.principal));
+      write(cells[3], format(r.interest));
+      write(cells[4], format(r.balance));
+      write(cells[5], format(cumulative));
+    }
+    write(summary, '（第' + fmtPeriod(rows[0].period) + '~' + fmtPeriod(rows[rows.length - 1].period) +
+      '期 · 合計年付 ' + format(total) + ' 元）');
+  }
+  return true;
+}
+
 function renderResults(scrollToResults) {
   const principal = getLoanYuan();
   const graceMonths = getGraceMonths();
@@ -16426,7 +16478,8 @@ function renderResults(scrollToResults) {
   applyCumInterestVisibility('general', showCumInterest);
 
   let cumInterest = 0;
-  $('#yearAccordion').innerHTML = Object.keys(byYear).map(y => {
+  const detailBox = $('#yearAccordion');
+  if (!refreshYearDetails(detailBox, byYear, fmt)) detailBox.innerHTML = Object.keys(byYear).map(y => {
     const rows = byYear[y];
     const total = rows.reduce((s, r) => s + r.payment, 0);
     const lastRow = rows[rows.length - 1];
@@ -17163,6 +17216,28 @@ $('#conditionsToggle').addEventListener('click', () => {
    ・修正規定：115.12.17 發布、115.12.18 生效，一～十點
    ・第一章 Q3 依原文引用購地貸款 Q8；第二章 Q2 表格按原欄序以文字段落呈現。
    與新青安的「青安相關」視窗各自獨立，共用同一套外觀與篩選行為。 */
+// 只在這兩個查詢視窗接管明確的橫移，避免瀏覽器把它當作慣性捲動，
+// 吞掉關閉後的第一次點按。垂直捲動、輸入框操作與多指手勢留給瀏覽器。
+function bindInfoSheetSwipe(sheet, onSwipe) {
+  let start = null;
+  sheet.addEventListener('touchstart', e => {
+    start = e.touches.length === 1 && !e.target.closest('input, textarea') ? e.touches[0] : null;
+  }, { passive: true });
+  sheet.addEventListener('touchcancel', () => { start = null; }, { passive: true });
+  sheet.addEventListener('touchmove', e => {
+    if (!start || e.touches.length !== 1 || !e.cancelable) return;
+    const t = e.touches[0], dx = Math.abs(t.clientX - start.clientX);
+    if (dx >= 8 && dx > Math.abs(t.clientY - start.clientY) * 1.6) e.preventDefault();
+  }, { passive: false });
+  sheet.addEventListener('touchend', e => {
+    const origin = start, t = e.changedTouches[0];
+    start = null;
+    if (!origin || !t || t.identifier !== origin.identifier || e.touches.length) return;
+    const dx = Math.abs(t.clientX - origin.clientX);
+    if (dx >= 56 && dx >= Math.abs(t.clientY - origin.clientY) * 1.6) onSwipe();
+  }, { passive: true });
+}
+
 (function () {
   const sheet = document.getElementById('cbSpecSheet');
   if (!sheet) return;
@@ -17309,9 +17384,10 @@ $('#conditionsToggle').addEventListener('click', () => {
     return { html: html, n: n };
   }
 
-  let sig = null;
+  let sig = null, filtered = '', composing = false;
   function render(force) {
     const q = input.value;
+    filtered = q;
     const key = view + '\u0000' + q + '\u0000' + Object.keys(open).join(',');
     if (!force && key === sig) return;
     sig = key;
@@ -17336,6 +17412,7 @@ $('#conditionsToggle').addEventListener('click', () => {
   function openSheet() {
     const openSeq = ++sheetSeq;
     lastFocus = document.activeElement;
+    composing = false;
     input.value = '';
     open = {};
     render(true);
@@ -17356,7 +17433,7 @@ $('#conditionsToggle').addEventListener('click', () => {
 
   document.getElementById('cbSpecBtn').addEventListener('click', openSheet);
   document.getElementById('cbSheetClose').addEventListener('click', closeSheet);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !sheet.hidden) closeSheet(); });
+  // Escape 由共用視窗鍵盤處理器統一處理，避免取消選字時一併關閉視窗。
 
   sheet.querySelectorAll('[data-cb-view]').forEach((b) => b.addEventListener('click', () => {
     if (view === b.dataset.cbView) return;
@@ -17375,34 +17452,36 @@ $('#conditionsToggle').addEventListener('click', () => {
     const beforeTop = btn.getBoundingClientRect().top;
     open = {};                      // 與青安問答集一致：一次只展開一題
     if (!wasOpen) open[k] = 1;
-    render(true);
-    // 上方題目收合會讓本題往上跑，補回位移，視線才不會跳掉
-    const el = body.querySelector('[data-cb-qa="' + (window.CSS && CSS.escape ? CSS.escape(k) : k) + '"]');
-    if (el) {
-      const delta = el.getBoundingClientRect().top - beforeTop;
-      if (Math.abs(delta) > 1) scroller.scrollTop += delta;
+    // 只更新前後兩題，保留按鈕焦點並避免重建整份問答。
+    const prev = body.querySelector('.yt-qa-item.open .yt-qa-q');
+    if (prev && prev !== btn) {
+      prev.closest('.yt-qa-item').classList.remove('open');
+      prev.setAttribute('aria-expanded', 'false');
     }
+    btn.closest('.yt-qa-item').classList.toggle('open', !wasOpen);
+    btn.setAttribute('aria-expanded', String(!wasOpen));
+    sig = null;
+    // 收合上方題目後，補回目前題目的位移。
+    const delta = btn.getBoundingClientRect().top - beforeTop;
+    if (Math.abs(delta) > 1) scroller.scrollTop += delta;
   });
 
-  input.addEventListener('input', () => { open = {}; render(); scroller.scrollTop = 0; });
+  // 選字途中維持清單與捲動位置，確認後只套用一次。
+  function applyFilter() {
+    if (sheet.hidden || input.value === filtered) return;
+    open = {};
+    render();
+    scroller.scrollTop = 0;
+  }
+  input.addEventListener('compositionstart', () => { composing = true; });
+  input.addEventListener('compositionend', () => { composing = false; applyFilter(); });
+  input.addEventListener('input', (e) => { if (!composing && !e.isComposing) applyFilter(); });
   if (clearBtn) clearBtn.addEventListener('click', () => {
     input.value = ''; open = {}; render(true); scroller.scrollTop = 0; input.focus({ preventScroll: true });
   });
 
   /* 左右滑動即返回，與青安相關視窗同一套手勢 */
-  let sx = null, sy = null;
-  sheet.addEventListener('touchstart', (e) => {
-    if (e.touches.length !== 1 || e.target.closest('input, textarea')) { sx = null; return; }
-    sx = e.touches[0].clientX; sy = e.touches[0].clientY;
-  }, { passive: true });
-  sheet.addEventListener('touchend', (e) => {
-    if (sx === null) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - sx, dy = t.clientY - sy;
-    sx = null;
-    if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
-    closeSheet();
-  }, { passive: true });
+  bindInfoSheetSwipe(sheet, closeSheet);
 })();
 
 /* ---------- 高價住宅門檻設定視窗（房屋座落旁的齒輪） ---------- */
@@ -18903,7 +18982,8 @@ window.addEventListener('resize', scheduleFitPaymentTable);
     B('#bdDetailSub').innerHTML = termSummaryText(sched.length);
     applyCumInterestVisibility('burden', bdShowCumInterest);
     let cum = 0;
-    B('#bdYearAccordion').innerHTML = Object.keys(byYear).map((y) => {
+    const detailBox = B('#bdYearAccordion');
+    if (!refreshYearDetails(detailBox, byYear, fmt)) detailBox.innerHTML = Object.keys(byYear).map((y) => {
       const rows = byYear[y];
       const total = rows.reduce((a, r) => a + r.payment, 0);
       const last = rows[rows.length - 1];
@@ -19792,14 +19872,17 @@ window.addEventListener('resize', scheduleFitPaymentTable);
   function restoreModeScroll(mode) {
     const target = modeScroll[mode] || 0;
     const sequence = modeRestoreSequence;
-    const jump = () => {
+    const raf = window.requestAnimationFrame || ((fn) => setTimeout(fn, 16));
+    function jump(retries, previous) {
       if (sequence !== modeRestoreSequence || document.body.dataset.mode !== mode) return;
+      // 到位後不再重設。若版面尚未撐開，僅在閱讀位置沒有移動時補定位。
+      if (previous !== undefined && currentScrollY() !== previous) return;
       try { window.scrollTo({ top: target, left: 0, behavior: 'auto' }); }
       catch (e) { window.scrollTo(0, target); }
-    };
-    jump();
-    const raf = window.requestAnimationFrame || ((fn) => setTimeout(fn, 16));
-    raf(() => { jump(); raf(jump); });
+      const actual = currentScrollY();
+      if (retries && Math.abs(actual - target) >= 1) raf(() => jump(retries - 1, actual));
+    }
+    jump(2);
   }
 
   function applyMode(mode, opts) {
@@ -21124,7 +21207,8 @@ window.addEventListener('resize', () => {
     const byYear = {};
     sch.forEach((r) => { const y = Math.ceil(r.period / 12); (byYear[y] = byYear[y] || []).push(r); });
     let cum = 0;
-    Y('#ytYearAccordion').innerHTML = Object.keys(byYear).map((y) => {
+    const detailBox = Y('#ytYearAccordion');
+    if (!refreshYearDetails(detailBox, byYear, yuan, detailSrc, ytDetailOpenYears)) detailBox.innerHTML = Object.keys(byYear).map((y) => {
       const rs = byYear[y], tot = rs.reduce((s, r) => s + r.payment, 0), lastR = rs[rs.length - 1];
       const body = rs.map((r) => { cum += r.interest; return `<tr data-period="${r.period}"><td class="col-period">${r.period}</td><td class="payment-col col-payment">${yuan(r.payment)}</td><td class="col-principal">${yuan(r.principal)}</td><td class="col-interest">${yuan(r.interest)}</td><td class="col-balance">${yuan(r.balance)}</td><td class="col-cum">${yuan(cum)}</td></tr>`; }).join('');
       return `<div class="year-item${ytDetailOpenYears.has(String(y)) ? ' open' : ''}" data-year="${y}"><div class="year-header" onclick="this.parentElement.classList.toggle('open')"><div class="year-header-text"><strong class="year-title">第 ${y} 年</strong><span class="year-summary">（第${String(rs[0].period).padStart(3, '0')}~${String(lastR.period).padStart(3, '0')}期 · 合計年付 ${yuan(tot)} 元）</span></div><span class="yt-year-source-indicator" data-source="${detailSrc}" aria-hidden="true" data-html2canvas-ignore="true"><span class="yt-year-source-dot${detailSrc === 'all' ? ' is-active' : ''}" data-source="all"></span><span class="yt-year-source-dot${detailSrc === 'youth' ? ' is-active' : ''}" data-source="youth"></span><span class="yt-year-source-dot${detailSrc === 'general' ? ' is-active' : ''}" data-source="general"></span></span><span class="arrow">▼</span></div><div class="year-body"><div class="year-table-wrap"><table><colgroup><col class="col-period"><col class="col-payment"><col class="col-principal"><col class="col-interest"><col class="col-balance"><col class="col-cum"></colgroup><thead><tr><th class="col-period">期數</th><th class="col-payment">還款月付金額</th><th class="col-principal">當期還本金額</th><th class="col-interest">當期利息金額</th><th class="col-balance">本金餘額</th><th class="col-cum">累積利息</th></tr></thead><tbody>${body}</tbody></table></div></div></div>`;
@@ -21647,7 +21731,10 @@ window.addEventListener('resize', () => {
     const el = Y(id);
     if (!el) return;
     el.addEventListener('calcfield:change', onChange);
-    el.addEventListener('change', onChange);
+    // 青安在 input 已完成同步與重算，獨立的 change 仍照常處理。
+    el.addEventListener('change', (event) => {
+      if (!calcPairedChanges.has(event)) onChange(event);
+    });
     el.addEventListener('input', onChange);
   });
   Y('#ytDataConfirm')?.addEventListener('click',()=>{['$state','$fields','stepsTouched'].forEach(clearYouthIssue);persist();markStale();});
@@ -21728,16 +21815,10 @@ window.addEventListener('resize', () => {
       if (v === 'faq' || v === 'rule') sheetView = v;
     } catch (_) {}
 
-    let filterTimer = null;
-    function cancelPendingFilter() {
-      clearTimeout(filterTimer);
-      filterTimer = null;
-    }
-    let renderedSig = null;
+    let renderedSig = null, filtered = '', composing = false;
     function renderSheet(force) {
-      // 新操作已即時更新畫面，舊的延遲搜尋不得再收合答案或重設捲動。
-      cancelPendingFilter();
       const q = input.value;
+      filtered = q;
       const sig = sheetView + '\u0000' + q + '\u0000' + Object.keys(sheetOpen).join(',');
       if (!force && sig === renderedSig) return;
       renderedSig = sig;
@@ -21766,6 +21847,7 @@ window.addEventListener('resize', () => {
     function openSheet() {
       const openSeq = ++sheetSeq;
       lastFocus = document.activeElement;
+      composing = false;
       input.value = '';
       sheetOpen = {};
       renderSheet();
@@ -21776,7 +21858,6 @@ window.addEventListener('resize', () => {
       Y('#ytSheetClose').focus({ preventScroll: true });
     }
     function closeSheet() {
-      cancelPendingFilter();
       beginAppModalClose(sheet);
       sheet.classList.remove('show');
       const closeSeq = ++sheetSeq;
@@ -21787,27 +21868,15 @@ window.addEventListener('resize', () => {
 
     Y('#ytSpecBtn')?.addEventListener('click', openSheet);
     Y('#ytSheetClose').addEventListener('click', closeSheet);
-    document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && !sheet.hidden) closeSheet();
-    });
+    // Escape 由共用視窗鍵盤處理器統一處理，避免取消選字時一併關閉視窗。
 
     /* 左右滑動即返回：兩個方向都關閉視窗（視圖切換已交給上方分頁列，
        故此處不再區分方向）。需有明確橫向意圖，避免直向捲動被誤判。 */
-    let shX = null, shY = null, shGuard = 0;
-    sheet.addEventListener('touchstart', (e) => {
-      if (e.touches.length !== 1 || e.target.closest('input, textarea')) { shX = null; return; }
-      shX = e.touches[0].clientX;
-      shY = e.touches[0].clientY;
-    }, { passive: true });
-    sheet.addEventListener('touchend', (e) => {
-      if (shX === null) return;
-      const t = e.changedTouches[0];
-      const dx = t.clientX - shX, dy = t.clientY - shY;
-      shX = null;
-      if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.6) return;
-      shGuard = Date.now();   // 滑動後瀏覽器可能補一次 click，短時間內忽略
+    let shGuard = 0;
+    bindInfoSheetSwipe(sheet, () => {
+      shGuard = Date.now();
       closeSheet();
-    }, { passive: true });
+    });
 
     YA('#ytSpecSheet [data-sheet-view]').forEach((b) => b.addEventListener('click', () => {
       if (sheetView === b.dataset.sheetView) return;
@@ -21818,21 +21887,27 @@ window.addEventListener('resize', () => {
       scroller.scrollTop = 0;
     }));
 
-    input.addEventListener('input', () => {
-      clearTimeout(filterTimer);
-      filterTimer = setTimeout(() => { filterTimer = null; sheetOpen = {}; renderSheet(); scroller.scrollTop = 0; }, 160);
-    });
+    // 選字途中維持清單與捲動位置，確認後只套用一次。
+    function applyFilter() {
+      if (sheet.hidden || input.value === filtered) return;
+      sheetOpen = {};
+      renderSheet();
+      scroller.scrollTop = 0;
+    }
+    input.addEventListener('compositionstart', () => { composing = true; });
+    input.addEventListener('compositionend', () => { composing = false; applyFilter(); });
+    input.addEventListener('input', (e) => { if (!composing && !e.isComposing) applyFilter(); });
     Y('#ytSheetFilterClear').addEventListener('click', () => {
       input.value = '';
       sheetOpen = {};
       renderSheet();
       scroller.scrollTop = 0;
-      input.focus();
+      input.focus({ preventScroll: true });
     });
 
     // 內容有 250 多個節點，第一次插入會吃掉一整個影格；趁載入後的閒置時間先建好，
     // 使用者按下時通常只是把已經建好的內容顯示出來。
-    const prewarm = () => { try { renderSheet(); } catch (_) {} };
+    const prewarm = () => { try { if (sheet.hidden && renderedSig === null) renderSheet(); } catch (_) {} };
     if (typeof requestIdleCallback === 'function') requestIdleCallback(prewarm, { timeout: 3000 });
     else setTimeout(prewarm, 1200);
 
@@ -21845,12 +21920,18 @@ window.addEventListener('resize', () => {
       const beforeTop = q.getBoundingClientRect().top;
       sheetOpen = {};                 // 與底部規格區一致：一次只展開一題
       if (!wasOpen) sheetOpen[n] = true;
-      renderSheet();
-      const el = body.querySelector(`[data-faq="${n}"]`);
-      if (el) {
-        const delta = el.getBoundingClientRect().top - beforeTop;
-        if (Math.abs(delta) > 1) scroller.scrollTop += delta;
+      // 只更新前後兩題，保留按鈕焦點並避免重建整份問答。
+      const prev = body.querySelector('.yt-qa-item.open .yt-qa-q');
+      if (prev && prev !== q) {
+        prev.closest('.yt-qa-item').classList.remove('open');
+        prev.setAttribute('aria-expanded', 'false');
       }
+      q.closest('.yt-qa-item').classList.toggle('open', !wasOpen);
+      q.setAttribute('aria-expanded', String(!wasOpen));
+      renderedSig = null;
+      // 收合上方題目後，補回目前題目的位移。
+      const delta = q.getBoundingClientRect().top - beforeTop;
+      if (Math.abs(delta) > 1) scroller.scrollTop += delta;
     });
   })();
 
@@ -23142,20 +23223,29 @@ function quickTablePayment(rateIndex, years, rounding) {
     clearTimeout(contact.timer); contact = null;
   }
   function clearAxes(g) { axes[g].rate = null; axes[g].year = null; }
-  function syncAxes() {
-    groups.forEach((_, g) => {
+  function syncAxes(inputChanged = false) {
+    groups.forEach((group, g) => {
       const tableEl = cards.querySelector(`.qt-table[data-qt-group="${g}"]`);
       if (!tableEl) return;
-      tableEl.querySelectorAll('tbody tr').forEach(row => row.classList.toggle('qt-axis-row', touchInput && Number(row.dataset.qtRate) === axes[g].rate));
-      tableEl.querySelectorAll('td[data-qt-year]').forEach(cell => cell.classList.toggle('qt-axis-col', touchInput && Number(cell.dataset.qtYear) === axes[g].year));
-      tableEl.querySelectorAll('.qt-year').forEach(button => {
-        const on = touchInput && prefs.years[Number(button.dataset.qtCol)] === axes[g].year;
-        button.setAttribute('aria-pressed', String(on)); button.parentElement.classList.toggle('qt-axis-col', on);
-      });
-      tableEl.querySelectorAll('.qt-rate-button').forEach(button => {
-        button.setAttribute('aria-pressed', String(touchInput && Number(button.dataset.qtRate) === axes[g].rate));
-        button.tabIndex = touchInput ? 0 : -1;
-      });
+      const head = tableEl.tHead.rows[0], body = tableEl.tBodies[0];
+      // 只更新前後兩個高亮位置。只有在觸控／滑鼠切換時才要修改整排按鈕的 Tab 順序。
+      if (inputChanged) body.querySelectorAll('.qt-rate-button').forEach(button => { button.tabIndex = touchInput ? 0 : -1; });
+      const axis = axes[g], oldRow = body.querySelector('tr.qt-axis-row');
+      const newRow = touchInput && axis.rate !== null ? body.rows[axis.rate - group.start] : null;
+      if (oldRow !== newRow) {
+        if (oldRow) { oldRow.classList.remove('qt-axis-row'); oldRow.querySelector('.qt-rate-button').setAttribute('aria-pressed', 'false'); }
+        if (newRow) { newRow.classList.add('qt-axis-row'); newRow.querySelector('.qt-rate-button').setAttribute('aria-pressed', 'true'); }
+      }
+      const oldCol = head.querySelector('.qt-axis-col')?.cellIndex || 0;
+      const newCol = touchInput ? prefs.years.indexOf(axis.year) + 1 : 0;
+      if (oldCol === newCol) return;
+      for (const col of [oldCol, newCol]) {
+        if (!col) continue;
+        const on = col === newCol;
+        head.cells[col].classList.toggle('qt-axis-col', on);
+        head.cells[col].firstElementChild.setAttribute('aria-pressed', String(on));
+        for (const row of body.rows) row.cells[col].classList.toggle('qt-axis-col', on);
+      }
     });
   }
   function setInputMode(type) {
@@ -23164,7 +23254,7 @@ function quickTablePayment(rateIndex, years, rounding) {
     if (next === touchInput) return;
     touchInput = next; sheet.classList.toggle('qt-touch-input', next);
     if (!next) groups.forEach((_, g) => clearAxes(g));
-    syncAxes();
+    syncAxes(true);
   }
   sheet.addEventListener('pointerover', e => { if (e.pointerType === 'mouse' && touchInput) setInputMode('mouse'); });
   function updateControls() {
@@ -23180,10 +23270,47 @@ function quickTablePayment(rateIndex, years, rounding) {
       return `<tr data-qt-rate="${index}"><th scope="row"><button type="button" class="qt-rate-button" data-qt-group="${g}" data-qt-rate="${index}" aria-pressed="false" aria-label="${rateLabel(index)}，觸控點選高亮整排" tabindex="${touchInput ? 0 : -1}">${rateLabel(index)}</button></th>${prefs.years.map(year => { const value = fmt(quickTablePayment(index, year, prefs.rounding)); return `<td data-qt-year="${year}"><button type="button" class="qt-cell" data-qt-group="${g}" data-qt-rate="${index}" data-qt-year="${year}" aria-pressed="${marks[g].has(index + ':' + year)}" aria-label="${rateLabel(index)}，${year}年，每月${value}元，點選標記">${value}</button></td>`; }).join('')}</tr>`;
     }).join('')}</tbody></table>`;
   }
-  function render() {
+  let renderedYears = null, renderedRounding = null;
+  function render(reopen = false) {
     cancelContact();
-    cards.innerHTML = groups.map((group, g) => `<section class="qt-range qt-range-single"><div id="quickTableRange${g}" class="qt-table-wrap">${table(g)}</div></section>`).join('');
-    updateControls(); syncAxes();
+    if (!renderedYears) {
+      cards.innerHTML = groups.map((group, g) => `<section class="qt-range qt-range-single"><div id="quickTableRange${g}" class="qt-table-wrap">${table(g)}</div></section>`).join('');
+    } else {
+      // 保留原表頭、焦點與捲動位置。重開時也要反映其他分頁已儲存的設定。
+      if (reopen) {
+        cards.querySelectorAll('.qt-cell[aria-pressed="true"]').forEach(el => el.setAttribute('aria-pressed', 'false'));
+        cards.querySelectorAll('.qt-year-applied,.qt-pointer-return').forEach(el => el.classList.remove('qt-year-applied','qt-pointer-return'));
+      }
+      groups.forEach((group, g) => {
+        const tableEl = cards.querySelector(`.qt-table[data-qt-group="${g}"]`);
+        prefs.years.forEach((year, col) => {
+          const changed = renderedYears[col] !== year;
+          if (!changed && renderedRounding === prefs.rounding) return;
+          if (changed) {
+            const header = tableEl.tHead.rows[0].cells[col + 1].firstElementChild;
+            header.textContent = year + '年';
+            header.setAttribute('aria-label', year + '年，觸控點選高亮，長按修改年期');
+          }
+          for (const row of tableEl.tBodies[0].rows) {
+            const cell = row.cells[col + 1], button = cell.firstElementChild;
+            const index = Number(row.dataset.qtRate);
+            const value = fmt(quickTablePayment(index, year, prefs.rounding));
+            if (changed) {
+              cell.dataset.qtYear = button.dataset.qtYear = String(year);
+              if (button.getAttribute('aria-pressed') === 'true') button.setAttribute('aria-pressed', 'false');
+            }
+            if (changed || button.textContent !== value) {
+              button.textContent = value;
+              button.setAttribute('aria-label', `${rateLabel(index)}，${year}年，每月${value}元，點選標記`);
+            }
+          }
+        });
+      });
+      if (reopen || renderedYears.some((year, col) => year !== prefs.years[col])) syncAxes();
+    }
+    if (renderedRounding !== prefs.rounding) updateControls();
+    renderedYears = prefs.years.slice();
+    renderedRounding = prefs.rounding;
   }
   function closeEditor(restore = true) {
     if (editor.hidden) return null;
@@ -23196,11 +23323,13 @@ function quickTablePayment(rateIndex, years, rounding) {
     editing = null;
     return button;
   }
+  let yearFlashTimer;
   function flashYearApplied(button) {
     if (!button) return;
     button.classList.add('qt-year-applied');
     // Also clean up when motion is reduced or the animation is interrupted.
-    setTimeout(() => button.classList.remove('qt-year-applied'), 650);
+    clearTimeout(yearFlashTimer);
+    yearFlashTimer = setTimeout(() => button.classList.remove('qt-year-applied'), 650);
   }
   function openEditor(button, keyboard = false) {
     if (!editor.hidden || sheet.hidden) return;
@@ -23222,7 +23351,7 @@ function quickTablePayment(rateIndex, years, rounding) {
   }
   document.getElementById('quickTableBtn').addEventListener('click', () => {
     if (!sheet.hidden && sheet.dataset.modalClosing !== '1') return;
-    prefs = readSaved(); marks.forEach(set => set.clear()); groups.forEach((_, g) => clearAxes(g)); render();
+    prefs = readSaved(); marks.forEach(set => set.clear()); groups.forEach((_, g) => clearAxes(g)); render(true);
     lastFocus = document.activeElement;
     previousOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
     const openSequence = ++sequence;
