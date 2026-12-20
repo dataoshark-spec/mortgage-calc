@@ -55,9 +55,11 @@ if ("serviceWorker" in navigator) {
       } catch (e) { return true; }
     }
     function applyDesktopScale(){
-      var availableW = document.body ? Math.min(viewportW(), document.body.clientWidth) : viewportW();
-      var z = (isDesktopPointer() && viewportW() >= MIN_W)
-        ? Math.min(SCALE, availableW / DESIGN) : 1;
+      // 觸控模式固定為 1 倍，避免每次試算先強制重排整份結果。
+      // 仍執行下方重設，讓滑鼠切回觸控時能清掉舊的放大狀態。
+      var width = isDesktopPointer() ? viewportW() : 0;
+      var availableW = width >= MIN_W && document.body ? Math.min(width, document.body.clientWidth) : width;
+      var z = width >= MIN_W ? Math.min(SCALE, availableW / DESIGN) : 1;
       var useZoom = z > 1 && detectZoomSupport();
       document.documentElement.style.setProperty('--app-scale', String(z));
       var shell = document.getElementById('appShell');
@@ -3651,6 +3653,13 @@ if ("serviceWorker" in navigator) {
     }
 
     /* 問答集 */
+    /* 結果最下方的問答集接近可視範圍時才排版。只限螢幕內頁，不影響彈窗與匯出。 */
+    @supports (contain-intrinsic-block-size: auto 1800px) {
+      #appShell #ytSpecBlock .yt-qa {
+        content-visibility: auto;
+        contain-intrinsic-block-size: auto 1800px;
+      }
+    }
     .yt-qa-item + .yt-qa-item { border-top: 1px dashed var(--border); }
     .yt-qa-q {
       display: grid; grid-template-columns: 24px 1fr 14px; gap: 8px; align-items: start;
@@ -3936,8 +3945,8 @@ if ("serviceWorker" in navigator) {
 </style>
   <!-- 匯出函式庫改成本地同源，Service Worker 才能預快取，離線冷啟動也能匯出。
        版本與原本 CDN 完全相同：html2canvas 1.4.1、jsPDF 2.5.1。 -->
-  <script src="./html2canvas.min.js"></script>
-  <script src="./jspdf.umd.min.js"></script>
+  <script defer src="./html2canvas.min.js"></script>
+  <script defer src="./jspdf.umd.min.js"></script>
 <style id="threshold-protection-style">
 body[data-threshold-loading="1"]{background:#f0f0ee}
 body[data-threshold-loading="1"] > :not(#thresholdBoot):not(script):not(style){visibility:hidden}
@@ -4153,6 +4162,11 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
 <style>
 /* 速算表單表：資訊區固定，原年份表頭釘選；保留原按鈕及互動事件。 */
 #quickTableSheet .qt-fixed-info{flex:none;background:#142332}
+/* 關閉速算表後才由瀏覽器暫存捲動區排版。保留 hidden、inert 與原本的啟動行為。 */
+@supports (content-visibility:hidden){
+  #quickTableSheet[hidden][inert][data-modal-closing="1"]{display:flex!important;visibility:hidden;pointer-events:none}
+  #quickTableSheet[hidden] .qt-scroll{content-visibility:hidden}
+}
 #quickTableSheet .qt-summary .qt-intro-title{grid-column:1/-1}
 #quickTableSheet .qt-rounding-slot{align-self:end;justify-self:end;min-width:0}
 #quickTableSheet .qt-fixed-range{margin:0 8px;padding:5px 5px 7px;border:1px solid #344958;border-bottom:0;border-radius:9px 9px 0 0;background:#1d2d3b}
@@ -7642,7 +7656,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.21A";
+const APP_VERSION = "2026.12.21B";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -8433,6 +8447,10 @@ function VERSION_LINE_TEXT() { return '貸款試算 · 更新日 ' + APP_VERSION
   });
 })(typeof window !== 'undefined' ? window : globalThis);
 
+// 匯出函式庫與設定讀取並行。先監聽延後載入的腳本，再開始等待儲存作業。
+const pageScriptsReady = document.readyState === 'loading'
+  ? new Promise(resolve => document.addEventListener('DOMContentLoaded', resolve, { once: true }))
+  : Promise.resolve();
 let appStorage = await (async()=>{
   if(window.loanStartupStorage.isTemporaryStart())return window.loanDataRecovery.createMemoryStorage();
   try{return await window.createLoanUserStorage();}
@@ -13531,6 +13549,11 @@ function createExportContext() {
   const text = getShareText(includeGeneralLoan);
   if (!text) return null;
   const results = RES(), template = includeDetail ? results.cloneNode(true) : cloneExportSummary(results);
+  // 在第一次等待之前補齊副本中的收合年度。畫面保持原狀，切換模式不會改動這份快照。
+  if (includeDetail) {
+    const originals = results.querySelectorAll('.year-item');
+    template.querySelectorAll('.year-item').forEach((item, i) => ensureYearTable(item, originals[i]));
+  }
   // 螢幕 fit 依裝置縮字；匯出副本在固定手機視窗重新排版，長金額在千分位組間換行。
   template.querySelectorAll('.payment-row > div').forEach(cell => cell.style.removeProperty('font-size'));
   template.dataset.exportMode = mode;
@@ -16463,31 +16486,62 @@ function renderPeriodLines() {
   scheduleFitPaymentTable();
 }
 
-// 只重用兩次試算共有的年份節點，所有期數仍以本次試算完整更新。
-// 結構不符時從第一年重建；追加年份時，承接這一次已更新月份的累積利息。
-function refreshYearDetails(box, byYear, format, renderYears, source, openYears) {
+// 每次試算仍計算全部月份。只先顯示年度標題，展開或匯出才建立該年的表格。
+// 依年度節點保存當次資料，三模式和青安明細來源不會共用上一次的金額。
+const yearDetails = new WeakMap();
+
+function yearTableHTML({ rows, format, before, youth }) {
+  let cumulative = before;
+  const body = rows.map(r => {
+    cumulative += r.interest;
+    return `<tr${youth ? ' data-period="' + r.period + '"' : ''}><td class="col-period">${r.period}</td><td class="payment-col col-payment">${format(r.payment)}</td><td class="col-principal">${format(r.principal)}</td><td class="col-interest">${format(r.interest)}</td><td class="col-balance">${format(r.balance)}</td><td class="col-cum">${format(cumulative)}</td></tr>`;
+  }).join('');
+  return `<div class="year-body"><div class="year-table-wrap"><table><colgroup><col class="col-period"><col class="col-payment"><col class="col-principal"><col class="col-interest"><col class="col-balance"><col class="col-cum"></colgroup><thead><tr><th class="col-period">期數</th><th class="col-payment">還款月付金額</th><th class="col-principal">當期還本金額</th><th class="col-interest">當期利息金額</th><th class="col-balance">本金餘額</th><th class="col-cum">累積利息</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
+}
+
+function ensureYearTable(item, original = item) {
+  if (item.querySelector('.year-body')) return;
+  const data = yearDetails.get(original);
+  if (!data) throw new Error('缺少年度還款資料');
+  item.insertAdjacentHTML('beforeend', yearTableHTML(data));
+}
+
+function refreshYearDetails(box, byYear, format, source, openYears) {
   const years = Object.keys(byYear);
-  const common = Math.min(box.childElementCount, years.length);
-  const rebuild = () => { box.innerHTML = renderYears(years, 0); };
-  if (!common) return rebuild();
-  const write = (cell, text) => {
-    const node = cell.firstChild;
-    if (node && node.nodeType === 3 && !node.nextSibling) {
-      if (node.data !== text) node.data = text;
-    } else {
-      cell.textContent = text;
-    }
-  };
+  const youth = !!source;
+  while (box.childElementCount > years.length) box.lastElementChild.remove();
   let cumulative = 0;
-  for (let i = 0; i < common; i++) {
-    const key = years[i], rows = byYear[key], item = box.children[i];
+  years.forEach((key, i) => {
+    const rows = byYear[key];
+    const before = cumulative;
+    let total = 0;
+    for (const r of rows) {
+      total += r.payment;
+      cumulative += r.interest;
+    }
+    let item = box.children[i];
+    if (!item || !yearDetails.has(item) || !item.querySelector('.year-summary') ||
+        item.querySelector('.year-title')?.textContent !== '第 ' + key + ' 年' ||
+        (youth && (!item.querySelector('.yt-year-source-indicator') || item.dataset.year !== key))) {
+      const indicator = youth ? '<span class="yt-year-source-indicator" aria-hidden="true" data-html2canvas-ignore="true"><span class="yt-year-source-dot" data-source="all"></span><span class="yt-year-source-dot" data-source="youth"></span><span class="yt-year-source-dot" data-source="general"></span></span>' : '';
+      const next = document.createElement('div');
+      next.className = 'year-item';
+      if (youth) next.dataset.year = key;
+      next.innerHTML = `<div class="year-header"><div class="year-header-text"><strong class="year-title">第 ${key} 年</strong><span class="year-summary"></span></div>${indicator}<span class="arrow">▼</span></div>`;
+      next.firstElementChild.addEventListener('click', () => {
+        if (!next.classList.contains('open')) ensureYearTable(next);
+        next.classList.toggle('open');
+      });
+      if (item) item.replaceWith(next);
+      else box.appendChild(next);
+      item = next;
+    }
     const summary = item.querySelector('.year-summary');
-    const body = item.querySelector('tbody');
-    if (!item.classList.contains('year-item') || !summary || !body || body.rows.length !== rows.length ||
-        item.querySelector('.year-title')?.textContent !== '第 ' + key + ' 年') return rebuild();
-    if (source) {
+    const text = '（第' + fmtPeriod(rows[0].period) + '~' + fmtPeriod(rows[rows.length - 1].period) +
+      '期 · 合計年付 ' + format(total) + ' 元）';
+    if (summary.textContent !== text) summary.textContent = text;
+    if (youth) {
       const indicator = item.querySelector('.yt-year-source-indicator');
-      if (!indicator || item.dataset.year !== key) return rebuild();
       if (indicator.dataset.source !== source) {
         indicator.dataset.source = source;
         indicator.querySelectorAll('.yt-year-source-dot').forEach(dot => {
@@ -16495,28 +16549,11 @@ function refreshYearDetails(box, byYear, format, renderYears, source, openYears)
         });
       }
     }
+    yearDetails.set(item, {rows, format, before, youth});
+    item.querySelector('.year-body')?.remove();
     item.classList.toggle('open', !!openYears?.has(key));
-    let total = 0;
-    for (let j = 0; j < rows.length; j++) {
-      const r = rows[j], tr = body.rows[j], cells = tr.cells;
-      if (cells.length !== 6 || cells[0].textContent !== String(r.period) ||
-          (source && tr.dataset.period !== String(r.period))) return rebuild();
-      total += r.payment;
-      cumulative += r.interest;
-      write(cells[1], format(r.payment));
-      write(cells[2], format(r.principal));
-      write(cells[3], format(r.interest));
-      write(cells[4], format(r.balance));
-      write(cells[5], format(cumulative));
-    }
-    write(summary, '（第' + fmtPeriod(rows[0].period) + '~' + fmtPeriod(rows[rows.length - 1].period) +
-      '期 · 合計年付 ' + format(total) + ' 元）');
-  }
-  if (common < years.length) {
-    box.insertAdjacentHTML('beforeend', renderYears(years.slice(common), cumulative));
-  } else {
-    while (box.childElementCount > common) box.lastElementChild.remove();
-  }
+    if (item.classList.contains('open')) ensureYearTable(item);
+  });
 }
 
 function renderResults(scrollToResults) {
@@ -16552,49 +16589,7 @@ function renderResults(scrollToResults) {
   applyCumInterestVisibility('general', showCumInterest);
 
   const detailBox = $('#yearAccordion');
-  refreshYearDetails(detailBox, byYear, fmt, (years, cumInterest) => years.map(y => {
-    const rows = byYear[y];
-    const total = rows.reduce((s, r) => s + r.payment, 0);
-    const lastRow = rows[rows.length - 1];
-    const bodyRows = rows.map(r => {
-      cumInterest += r.interest;
-      return `<tr>
-        <td class="col-period">${r.period}</td>
-        <td class="payment-col col-payment">${fmt(r.payment)}</td>
-        <td class="col-principal">${fmt(r.principal)}</td>
-        <td class="col-interest">${fmt(r.interest)}</td>
-        <td class="col-balance">${fmt(r.balance)}</td>
-        <td class="col-cum">${fmt(cumInterest)}</td>
-      </tr>`;
-    }).join('');
-    return `<div class="year-item">
-      <div class="year-header" onclick="this.parentElement.classList.toggle('open')">
-        <div class="year-header-text">
-          <strong class="year-title">第 ${y} 年</strong>
-          <span class="year-summary">（第${fmtPeriod(rows[0].period)}~${fmtPeriod(lastRow.period)}期 · 合計年付 ${fmt(total)} 元）</span>
-        </div>
-        <span class="arrow">▼</span>
-      </div>
-      <div class="year-body"><div class="year-table-wrap"><table>
-        <colgroup>
-          <col class="col-period">
-          <col class="col-payment">
-          <col class="col-principal">
-          <col class="col-interest">
-          <col class="col-balance">
-          <col class="col-cum">
-        </colgroup>
-        <thead><tr>
-          <th class="col-period">期數</th>
-          <th class="col-payment">還款月付金額</th>
-          <th class="col-principal">當期還本金額</th>
-          <th class="col-interest">當期利息金額</th>
-          <th class="col-balance">本金餘額</th>
-          <th class="col-cum">累積利息</th>
-        </tr></thead>
-        <tbody>${bodyRows}</tbody>
-      </table></div></div></div>`;
-  }).join(''));
+  refreshYearDetails(detailBox, byYear, fmt);
 
   $('#results').classList.add('show');
   if (scrollToResults) {
@@ -19059,31 +19054,7 @@ updateCalcButton();
     B('#bdDetailSub').innerHTML = termSummaryText(sched.length);
     applyCumInterestVisibility('burden', bdShowCumInterest);
     const detailBox = B('#bdYearAccordion');
-    refreshYearDetails(detailBox, byYear, fmt, (years, cum) => years.map((y) => {
-      const rows = byYear[y];
-      const total = rows.reduce((a, r) => a + r.payment, 0);
-      const last = rows[rows.length - 1];
-      const body = rows.map((r) => {
-        cum += r.interest;
-        return '<tr><td class="col-period">' + r.period + '</td>' +
-          '<td class="payment-col col-payment">' + fmt(r.payment) + '</td>' +
-          '<td class="col-principal">' + fmt(r.principal) + '</td>' +
-          '<td class="col-interest">' + fmt(r.interest) + '</td>' +
-          '<td class="col-balance">' + fmt(r.balance) + '</td>' +
-          '<td class="col-cum">' + fmt(cum) + '</td></tr>';
-      }).join('');
-      return '<div class="year-item"><div class="year-header" onclick="this.parentElement.classList.toggle(\'open\')">' +
-        '<div class="year-header-text"><strong class="year-title">第 ' + y + ' 年</strong>' +
-        '<span class="year-summary">（第' + fmtPeriod(rows[0].period) + '~' + fmtPeriod(last.period) +
-        '期 · 合計年付 ' + fmt(total) + ' 元）</span></div><span class="arrow">▼</span></div>' +
-        '<div class="year-body"><div class="year-table-wrap"><table><colgroup>' +
-        '<col class="col-period"><col class="col-payment"><col class="col-principal">' +
-        '<col class="col-interest"><col class="col-balance"><col class="col-cum"></colgroup>' +
-        '<thead><tr><th class="col-period">期數</th><th class="col-payment">還款月付金額</th>' +
-        '<th class="col-principal">當期還本金額</th><th class="col-interest">當期利息金額</th>' +
-        '<th class="col-balance">本金餘額</th><th class="col-cum">累積利息</th></tr></thead>' +
-        '<tbody>' + body + '</tbody></table></div></div></div>';
-    }).join(''));
+    refreshYearDetails(detailBox, byYear, fmt);
   }
 
   /* 新增結果卡使用同次正式結果；單位獨立於一般貸款、原四卡小數及清空快照。 */
@@ -19920,7 +19891,10 @@ updateCalcButton();
           head.title = '收合試算條件';
         }
       }
-      yearItems.forEach((el) => el.classList.add('open'));
+      yearItems.forEach((el) => {
+        ensureYearTable(el);
+        el.classList.add('open');
+      });
     }
   }
 
@@ -21285,11 +21259,7 @@ window.addEventListener('resize', () => {
     const byYear = {};
     sch.forEach((r) => { const y = Math.ceil(r.period / 12); (byYear[y] = byYear[y] || []).push(r); });
     const detailBox = Y('#ytYearAccordion');
-    refreshYearDetails(detailBox, byYear, yuan, (years, cum) => years.map((y) => {
-      const rs = byYear[y], tot = rs.reduce((s, r) => s + r.payment, 0), lastR = rs[rs.length - 1];
-      const body = rs.map((r) => { cum += r.interest; return `<tr data-period="${r.period}"><td class="col-period">${r.period}</td><td class="payment-col col-payment">${yuan(r.payment)}</td><td class="col-principal">${yuan(r.principal)}</td><td class="col-interest">${yuan(r.interest)}</td><td class="col-balance">${yuan(r.balance)}</td><td class="col-cum">${yuan(cum)}</td></tr>`; }).join('');
-      return `<div class="year-item${ytDetailOpenYears.has(String(y)) ? ' open' : ''}" data-year="${y}"><div class="year-header" onclick="this.parentElement.classList.toggle('open')"><div class="year-header-text"><strong class="year-title">第 ${y} 年</strong><span class="year-summary">（第${String(rs[0].period).padStart(3, '0')}~${String(lastR.period).padStart(3, '0')}期 · 合計年付 ${yuan(tot)} 元）</span></div><span class="yt-year-source-indicator" data-source="${detailSrc}" aria-hidden="true" data-html2canvas-ignore="true"><span class="yt-year-source-dot${detailSrc === 'all' ? ' is-active' : ''}" data-source="all"></span><span class="yt-year-source-dot${detailSrc === 'youth' ? ' is-active' : ''}" data-source="youth"></span><span class="yt-year-source-dot${detailSrc === 'general' ? ' is-active' : ''}" data-source="general"></span></span><span class="arrow">▼</span></div><div class="year-body"><div class="year-table-wrap"><table><colgroup><col class="col-period"><col class="col-payment"><col class="col-principal"><col class="col-interest"><col class="col-balance"><col class="col-cum"></colgroup><thead><tr><th class="col-period">期數</th><th class="col-payment">還款月付金額</th><th class="col-principal">當期還本金額</th><th class="col-interest">當期利息金額</th><th class="col-balance">本金餘額</th><th class="col-cum">累積利息</th></tr></thead><tbody>${body}</tbody></table></div></div></div>`;
-    }).join(''), detailSrc, ytDetailOpenYears);
+    refreshYearDetails(detailBox, byYear, yuan, detailSrc, ytDetailOpenYears);
   }
 
   /* ---------- 規格速查 ---------- */
@@ -21357,36 +21327,37 @@ window.addEventListener('resize', () => {
     return [String(x.n), x.q, ...x.a].some(part => searchHas(part, q));
   }
 
-  function specBodyHTML(view, opts) {
-    const o = opts || {};
-    const open = o.open || faqOpen;
-    const q = searchKey(o.filter || '');
+  function specBody(view, { open = faqOpen, filter = '' } = {}) {
+    const q = searchKey(filter);
     if (view === 'faq') {
-      const list = q
-        ? SPEC_FAQ.filter((x) => faqSearchHit(x, q))
-        : SPEC_FAQ;
-      if (!list.length) return '<p class="spec-empty">找不到符合「' + esc(o.filter.trim()) + '」的問答<br>換個關鍵字試試</p>';
-      return '<div class="yt-qa">' + list.map((x) =>
+      const list = q ? SPEC_FAQ.filter(x => faqSearchHit(x, q)) : SPEC_FAQ;
+      if (!list.length) return { html: '<p class="spec-empty">找不到符合「' + esc(filter.trim()) + '」的問答<br>換個關鍵字試試</p>', count: 0 };
+      const html = '<div class="yt-qa">' + list.map((x) =>
         `<div class="yt-qa-item${open[x.n] ? ' open' : ''}">
           <button type="button" class="yt-qa-q" data-faq="${x.n}" aria-expanded="${!!open[x.n]}">
             <span class="yt-qa-n">${mark(String(x.n), q)}</span><span class="yt-qa-t">${mark(x.q, q)}</span><span class="yt-qa-arrow">&#9660;</span>
           </button>
           <div class="yt-qa-a">${x.a.map((p) => `<p>${mark(p, q)}</p>`).join('')}</div>
         </div>`).join('') + '</div>';
+      return { html, count: q ? list.length : null };
     }
-    let rules = SPEC_RULE;
+    let rules = SPEC_RULE, count = null;
     if (q) {
-      // 命中的條文一定連同其所屬主條一起保留，否則單看子款會失去脈絡
-      const keep = new Set();
-      let lv1 = -1;
-      SPEC_RULE.forEach((b, i) => {
-        if (b.lv === 1) lv1 = i;
-        if (searchHas((b.h || '') + b.t, q)) { keep.add(i); if (lv1 >= 0) keep.add(lv1); }
-      });
-      rules = SPEC_RULE.filter((_, i) => keep.has(i));
-      if (!rules.length) return '<p class="spec-empty">找不到符合「' + esc(o.filter.trim()) + '」的條文<br>換個關鍵字試試</p>';
+      rules = [];
+      count = 0;
+      // 命中子款時只補一次所屬主條，供閱讀的主條不另計入命中數。
+      let heading = null;
+      for (const b of SPEC_RULE) {
+        if (b.lv === 1) heading = b;
+        if (!searchHas((b.h || '') + b.t, q)) continue;
+        if (heading && heading !== b) rules.push(heading);
+        heading = null;
+        rules.push(b);
+        count++;
+      }
+      if (!count) return { html: '<p class="spec-empty">找不到符合「' + esc(filter.trim()) + '」的條文<br>換個關鍵字試試</p>', count: 0 };
     }
-    return '<div class="yt-rule">' + rules.map((b) => {
+    const html = '<div class="yt-rule">' + rules.map((b) => {
       if (b.lv === 1) {
         // 主條在第一個全形冒號處切開：冒號（含）以前是標題，之後為條文內容
         const i = b.t.indexOf('：');
@@ -21398,6 +21369,7 @@ window.addEventListener('resize', () => {
       const [markedHead, markedRest] = markRuleParts([b.h || '', b.t], q);
       return `<div class="yt-rule-b lv${b.lv}">${b.h ? `<b>${markedHead}</b>` : ''}${markedRest}</div>`;
     }).join('') + '</div>';
+    return { html, count };
   }
 
   // withDots 只在畫面上需要；匯出時三視圖固定輸出貸款原則，圓點沒有意義
@@ -21410,7 +21382,7 @@ window.addEventListener('resize', () => {
     const srcNote = SPEC_SRC[view] ? `<p class="spec-src">${SPEC_SRC[view]}</p>` : '';
     return `<div class="period-title period-title-dashed spec-title"><span class="title-line"></span><h3>${SPEC_TITLE[view]}</h3><span class="title-line"></span></div>
       ${dots}
-      <div class="spec-body${view === 'faq' ? '' : ' tappable'}">${specBodyHTML(view)}${srcNote}</div>`;
+      <div class="spec-body${view === 'faq' ? '' : ' tappable'}">${specBody(view).html}${srcNote}</div>`;
   }
 
   function renderSpec() { Y('#ytSpecBlock').innerHTML = specBlockHTML(specView, true); }
@@ -21907,17 +21879,12 @@ window.addEventListener('resize', () => {
       });
       Y('#ytSheetFilterClear').hidden = q === '';
       const src = SPEC_SRC[sheetView] ? `<p class="spec-src">${SPEC_SRC[sheetView]}</p>` : '';
-      body.innerHTML = `<div class="spec-body">${specBodyHTML(sheetView, { open: sheetOpen, filter: q })}${src}</div>`;
-      // 未篩選時不顯示題數，避免多餘資訊佔用頂部空間
+      const result = specBody(sheetView, { open: sheetOpen, filter: q });
+      body.innerHTML = `<div class="spec-body">${result.html}${src}</div>`;
+      // 未篩選時隱藏計數，找不到時仍顯示 0 題或 0 條。
       const count = Y('#ytSheetCount');
-      if (!searchKey(q)) { count.textContent = ''; count.hidden = true; return; }
-      // 計數與篩選使用同一份原文；脈絡主條不計入，跨標題的命中也不依反白 DOM 猜測。
-      const query = searchKey(q);
-      const shown = sheetView === 'faq'
-        ? SPEC_FAQ.filter(x => faqSearchHit(x, query)).length
-        : SPEC_RULE.filter(b => searchHas((b.h || '') + b.t, query)).length;
-      count.hidden = false;
-      count.textContent = `${shown} ${sheetView === 'faq' ? '題' : '條'}`;
+      count.hidden = result.count === null;
+      count.textContent = count.hidden ? '' : `${result.count} ${sheetView === 'faq' ? '題' : '條'}`;
     }
 
     let sheetSeq = 0;
@@ -23578,6 +23545,8 @@ await window.loanDataRecovery.bootReady(appStorage);
 if(window.loanStartupStorage.isExpired())return;
 if(!appStorage.temporary)window.loanStartupStorage.assertActive();
 window.loanStartupStorage.finish();
+// 網路等待不計入儲存逾時，匯出按鈕與其餘欄位一起開放。
+await pageScriptsReady;
 thresholdSettings.finish();
 loanNotifications.flushTemporaryConfirmation();
 })().catch(async error => {
