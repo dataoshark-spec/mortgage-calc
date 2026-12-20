@@ -7656,7 +7656,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.21D";
+const APP_VERSION = "2026.12.21E";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -10226,7 +10226,6 @@ function enterClearedState(opts) {
   // （購屋總價 3000、年限 30…），看起來像沒清空。新青安本來就是存空狀態，兩邊一致。
   persistFormState();
   if (!opts.silent) showToast('已清空數值');
-  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 /* 清空期間使用者可能改了審查環境。此時 enforceLuxCaps() 早就在欄位空白時比對過並
