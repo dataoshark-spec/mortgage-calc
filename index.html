@@ -4056,8 +4056,8 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
 .qt-table tbody th{font-size:12px;font-weight:600;letter-spacing:.1px;background:#273e4c;color:#d2e4ef;border-bottom:1px solid #344958;white-space:nowrap}
 .qt-table tbody td{height:30px;background:#1d2d3b;border-bottom:1px solid #344958}.qt-table tbody tr:nth-child(even) td{background:#223440}
 .qt-year{display:block;width:100%;height:40px;padding:0;background:transparent;border:0;color:inherit;font-family:Arial,"Microsoft JhengHei",sans-serif!important;font-size:13px;font-weight:600;letter-spacing:.1px;white-space:nowrap;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:pan-y!important}
-.qt-cell{display:block;width:100%;height:30px;line-height:30px;padding:0;background:transparent;border:0;border-radius:0;color:#c7d8e4;font-family:Arial,sans-serif!important;font-size:11px;font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap;position:relative;z-index:0}
-.qt-cell[aria-pressed=true]{color:#ffe9b7;font-weight:500}.qt-cell[aria-pressed=true]::before{content:"";position:absolute;inset:4px 2px;border-radius:5px;background:linear-gradient(140deg,#cda66530,#cba75e12);box-shadow:inset 0 0 0 1px #dbbd7b8c,0 1px 3px #06111a33;z-index:-1}
+.qt-cell{display:block;width:100%;height:30px;line-height:30px;padding:0;background:transparent;border:0;border-radius:0;color:#c7d8e4;font-family:Arial,sans-serif!important;font-size:11px;font-weight:400;font-variant-numeric:tabular-nums;white-space:nowrap}
+.qt-cell[aria-pressed=true]{position:relative;z-index:0;color:#ffe9b7;font-weight:500}.qt-cell[aria-pressed=true]::before{content:"";position:absolute;inset:4px 2px;border-radius:5px;background:linear-gradient(140deg,#cda66530,#cba75e12);box-shadow:inset 0 0 0 1px #dbbd7b8c,0 1px 3px #06111a33;z-index:-1}
 #quickTableSheet .qt-cell:focus-visible{outline:1px solid #d8c28b;outline-offset:-2px}
 #quickTableSheet .qt-year{position:relative}
 #quickTableSheet .qt-year:focus-visible{outline:1px solid #dbc28f;outline-offset:-3px}
@@ -7642,7 +7642,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.20D";
+const APP_VERSION = "2026.12.21A";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -12145,6 +12145,7 @@ function syncCalcFieldSideEffects(input) {
 }
 
 function closeCalcKeyboard(applyValue) {
+  cancelCalcFieldChecks();
   cancelCalcTabVisibility();
   calcKeyboard.tabNavigation = false;
   calcKeyboard.tabPosition = null;
@@ -12818,7 +12819,7 @@ function applyOverlayCardKeyboardSpace(el) {
     const bottom = (kbTop - rect.top) / scale - 12;
     const room = Math.floor(bottom - 10);
     if (room < 48) return;
-    dlg.classList.add('calc-kb-open');
+    dlg.classList.toggle('calc-kb-open', true);
     dlg.style.setProperty('--set-kb-max', room + 'px');
     const cardHeight = card.getBoundingClientRect().height / scale;
     // 每次都由開啟前的位置重算；切欄或 resize 不累計先前的上移。
@@ -12836,7 +12837,7 @@ function applyOverlayCardKeyboardSpace(el) {
   const room = Math.round(kbTop - dlgTop - padTop - gap);
   if (room < 48) return;                    // 空間小到放不下一列，維持原樣不硬套
   const avail = Math.min(room, Math.max(120, room));
-  dlg.classList.add('calc-kb-open');
+  dlg.classList.toggle('calc-kb-open', true);
   dlg.style.setProperty('--set-kb-max', avail + 'px');
 }
 function clearOverlayCardKeyboardSpace() {
@@ -12848,11 +12849,13 @@ function clearOverlayCardKeyboardSpace() {
   desktopOverlayKeyboardAnchor = null;
 }
 
+// 通知層監聽 body 及設定窗的 class。重複 add 已存在的 class 仍會通知觀察器，
+// 使用帶 force 的 toggle，只有開關狀態真的變化時才觸發下一次定位。
 function applyCalcKeyboardBodyPad() {
   const anchor = measureKeyboardAnchor();
   const keyboardH = Math.max(anchor.height, anchor.bottom - getCalcContentBottom());
   const extra = 32;
-  document.body.classList.add('calc-keyboard-open');
+  document.body.classList.toggle('calc-keyboard-open', true);
   document.body.style.setProperty('--calc-kb-pad', `${keyboardH + extra}px`);
 }
 
@@ -12869,6 +12872,29 @@ function isInFixedOverlay(el) {
     if (getComputedStyle(n).position === 'fixed') return true;
   }
   return false;
+}
+
+// 同一輪鍵盤只留一組定位檢查。視窗連續改變時保留下一幀，延遲檢查以最後一次為準。
+let calcFieldFrame = null, calcFieldEarly, calcFieldLate;
+function cancelCalcFieldChecks() {
+  if (calcFieldFrame !== null) cancelAnimationFrame(calcFieldFrame);
+  calcFieldFrame = null;
+  clearTimeout(calcFieldEarly);
+  clearTimeout(calcFieldLate);
+}
+function scheduleCalcFieldChecks(check, delay) {
+  if (calcFieldFrame === null) {
+    calcFieldFrame = requestAnimationFrame(() => {
+      calcFieldFrame = requestAnimationFrame(() => {
+        calcFieldFrame = null;
+        check();
+      });
+    });
+  }
+  clearTimeout(calcFieldEarly);
+  clearTimeout(calcFieldLate);
+  calcFieldEarly = setTimeout(check, delay);
+  calcFieldLate = setTimeout(check, delay + 160);
 }
 
 /* 浮層卡片自己有捲軸時（例如高價住宅門檻設定），改捲卡片而不是捲頁面 */
@@ -12902,9 +12928,7 @@ function scrollOverlayFieldIntoView(el) {
     if (Math.abs(d) > 1) card.scrollTo({ top: card.scrollTop + d, behavior: 'smooth' });
   };
   applyOverlayCardKeyboardSpace(el);
-  requestAnimationFrame(() => requestAnimationFrame(run));
-  setTimeout(run, 220);
-  setTimeout(run, 380);
+  scheduleCalcFieldChecks(run, 220);
 }
 
 function getCalcMainFieldBounds(el) {
@@ -12978,11 +13002,7 @@ function scrollCalcTriggerIntoView(el) {
     }
   };
 
-  requestAnimationFrame(() => {
-    requestAnimationFrame(adjust);
-  });
-  setTimeout(adjust, 200);
-  setTimeout(adjust, 360);
+  scheduleCalcFieldChecks(adjust, 200);
 }
 
 /* 通知初始化可早於本段，並跨過 threshold 的 await。
@@ -13080,7 +13100,7 @@ function scrollCalcNativeFieldIntoView() {
     if (field.top - delta < top) delta = field.top - top;
     if (Math.abs(delta) > 1) card.scrollTop += delta;
   } else if (!isInFixedOverlay(el)) {
-    document.body.classList.add('calc-keyboard-open');
+    document.body.classList.toggle('calc-keyboard-open', true);
     document.body.style.setProperty('--calc-kb-pad', Math.max(0, anchor.bottom - bottom + 20) + 'px');
     const sticky = document.querySelector('.sticky-top');
     const pinned = sticky && ['sticky', 'fixed'].includes(getComputedStyle(sticky).position);
@@ -13485,6 +13505,22 @@ function RES() {
   }
   return document.getElementById('results');
 }
+// 僅複製摘要需要的內容。青安明細包在一般貸款區塊內，沿祖先路徑淺複製，
+// 略過整張年度表但保留明細來源及其他兄弟節點；不從原畫面移除任何節點。
+function cloneExportSummary(results) {
+  const years = results.querySelector('.year-accordion');
+  if (!years) return results.cloneNode(true);
+  function copy(node) {
+    if (!node.contains(years)) return node.cloneNode(true);
+    const shell = node.cloneNode(false);
+    for (const child of node.childNodes) {
+      if (child !== years) shell.appendChild(copy(child));
+    }
+    return shell;
+  }
+  return copy(results);
+}
+
 // 匯出啟動時一次固定內容、分項、格式與顏色；後續等待只讀這份快照。
 function createExportContext() {
   const mode = document.body.dataset.mode;
@@ -13494,7 +13530,7 @@ function createExportContext() {
   const includeGeneralLoan = mode !== 'youth' || includeDetail || typeof window.__ytIncludeGeneralLoan !== 'function' || !!window.__ytIncludeGeneralLoan();
   const text = getShareText(includeGeneralLoan);
   if (!text) return null;
-  const results = RES(), template = results.cloneNode(true);
+  const results = RES(), template = includeDetail ? results.cloneNode(true) : cloneExportSummary(results);
   // 螢幕 fit 依裝置縮字；匯出副本在固定手機視窗重新排版，長金額在千分位組間換行。
   template.querySelectorAll('.payment-row > div').forEach(cell => cell.style.removeProperty('font-size'));
   template.dataset.exportMode = mode;
@@ -14187,7 +14223,7 @@ function getDetailYearGroups(context) {
 }
 
 async function buildExportSummaryPart(context) {
-  const clone = context.template.cloneNode(true);
+  const clone = cloneExportSummary(context.template);
   clone.removeAttribute('id');
   clone.classList.add('export-capture', 'export-pdf-part', 'show');
   clone.dataset.exportPart = 'summary';
@@ -14301,6 +14337,10 @@ async function captureExportRootSlices(rootEl, opts) {
       windowWidth: captureWindowWidth,
       windowHeight: captureWindowHeight
     });
+    if (opts.consumePdfDetail) {
+      opts.consumePdfDetail(finalize(canvas), true, true);
+      return [];
+    }
     return [finalize(canvas)];
   }
 
@@ -14349,6 +14389,10 @@ async function captureExportRootSlices(rootEl, opts) {
         windowHeight: captureWindowHeight
       });
       const pageSlice = finalizeSlice(sliceCanvas);
+      if (opts.consumePdfDetail) {
+        opts.consumePdfDetail(pageSlice, range === ranges[0], range === ranges[ranges.length - 1]);
+        continue;
+      }
       slices.push(opts.pdfPageMaxCssHeight && top > 0 && !opts.pdfContinuousPage
         ? padExportCanvasTop(pageSlice, Math.round(EXPORT_BOTTOM_PAD_CSS * scale))
         : pageSlice);
@@ -14369,7 +14413,12 @@ async function captureExportRoot(rootEl, opts) {
   }
   const slices = await captureExportRootSlices(rootEl, opts);
   if (slices.length === 1) return slices[0];
-  return finalizeExportCanvas(stitchCanvasesVertically(slices), opts);
+  // 摘要跨切片時，拼接完成後立即釋放原片，不讓後面的頁面同時占用這些畫布。
+  try {
+    return finalizeExportCanvas(stitchCanvasesVertically(slices), opts);
+  } finally {
+    for (const slice of slices) slice.width = 0;
+  }
 }
 
 function padExportCanvasTop(canvas, padPx) {
@@ -14589,59 +14638,78 @@ function getPdfDetailPageFormat(page, cssWidth) {
 }
 
 async function capturePdfDetailLogicalPage(rootEl) {
-  const opts = { ...getPdfExportFinalizeOpts(rootEl), pdfPageMaxCssHeight: PDF_PAGE_MAX_CSS_HEIGHT, pdfContinuousPage: true };
-  const raw = await captureExportRootSlices(rootEl, opts);
-  if (!raw.length) throw new Error('empty PDF detail page');
   const width = Math.round(EXPORT_LAYOUT_WIDTH * EXPORT_CANVAS_SCALE_DETAIL);
-  for (const canvas of raw) {
-    if (canvas.width !== width || canvas.height <= 0 || canvas.width > BROWSER_CANVAS_MAX_PX || canvas.height > BROWSER_CANVAS_MAX_PX) {
-      throw new Error('invalid PDF detail segment dimensions');
-    }
-  }
-  const firstInk = getPdfDetailEdgeInk(raw[0], true);
-  const lastInk = getPdfDetailEdgeInk(raw[raw.length - 1], false);
-  if (firstInk < 0 || lastInk < 0) throw new Error('blank PDF detail edge');
   const pad = Math.round(EXPORT_BOTTOM_PAD_CSS * EXPORT_CANVAS_SCALE_DETAIL);
   let top = pad;
-  const pdfSegments = raw.map((canvas, index) => {
-    const cropped = cropPdfDetailSegment(canvas, index === 0 ? firstInk : 0, index === raw.length - 1 ? lastInk + 1 : canvas.height);
-    const segment = { canvas: cropped, top };
-    top += cropped.height;
-    return segment;
+  const pdfSegments = [];
+  // 先取得各片高度才能建立 PDF 頁面；只保留本頁的 JPEG 和座標。
+  function consumePdfDetail(canvas, first, last) {
+    let cropped;
+    try {
+      if (canvas.width !== width || canvas.height <= 0 || canvas.width > BROWSER_CANVAS_MAX_PX || canvas.height > BROWSER_CANVAS_MAX_PX) {
+        throw new Error('invalid PDF detail segment dimensions');
+      }
+      const firstInk = first ? getPdfDetailEdgeInk(canvas, true) : 0;
+      const lastInk = last ? getPdfDetailEdgeInk(canvas, false) : canvas.height - 1;
+      if (firstInk < 0 || lastInk < 0) throw new Error('blank PDF detail edge');
+      cropped = cropPdfDetailSegment(canvas, firstInk, lastInk + 1);
+      if (cropped !== canvas) canvas.width = 0;
+      const imgData = cropped.toDataURL('image/jpeg', PDF_JPEG_QUALITY);
+      pdfSegments.push({ imgData, height: cropped.height, top });
+      top += cropped.height;
+    } finally {
+      if (cropped && cropped !== canvas) cropped.width = 0;
+      if (canvas.width) canvas.width = 0;
+    }
+  }
+  await captureExportRootSlices(rootEl, {
+    ...getPdfExportFinalizeOpts(rootEl), pdfPageMaxCssHeight: PDF_PAGE_MAX_CSS_HEIGHT,
+    pdfContinuousPage: true, consumePdfDetail
   });
-  const page = { width, height: top + pad, pdfSegments };
-  getPdfDetailPageFormat(page, EXPORT_LAYOUT_WIDTH);
-  return page;
+  if (!pdfSegments.length) throw new Error('empty PDF detail page');
+  return { width, height: top + pad, pdfSegments };
 }
 
-async function captureResultsPdfCanvases(context) {
-  const canvases = [];
-  const summaryNode = await buildExportSummaryPart(context);
-  try {
-    canvases.push(...await captureExportRootForPdf(summaryNode));
-  } finally {
-    summaryNode.remove();
+// 各段依原本順序加入同一份 PDF。全部成功才存檔，任一頁失敗都由匯出鎖統一收尾。
+async function buildResultsPdf(context) {
+  if (!window.jspdf || !window.jspdf.jsPDF) throw new Error('jsPDF not loaded');
+  let pdf = null;
+  async function appendPart(node) {
+    if (!node) return;
+    let pages = [];
+    try {
+      pages = await captureExportRootForPdf(node);
+      normalizePdfCanvases(pages);
+      for (const raw of pages) {
+        const page = finalizePdfPageCanvas(raw, context.width);
+        try {
+          if (page !== raw) raw.width = 0;
+          pdf = appendPdfPage(pdf, page, context.width);
+        } finally {
+          page.width = 0;
+        }
+      }
+    } finally {
+      for (const raw of pages) if (raw.width) raw.width = 0;
+      node.remove();
+    }
   }
+  await appendPart(await buildExportSummaryPart(context));
   if (context.includeDetail) {
     const groups = getDetailYearGroups(context);
+    if (!groups.length) throw new Error('Missing repayment details');
     for (let i = 0; i < groups.length; i++) {
-      const detailNode = await buildExportDetailPart(groups[i], i === 0, context);
+      const node = await buildExportDetailPart(groups[i], i === 0, context);
       try {
-        canvases.push(await capturePdfDetailLogicalPage(detailNode));
+        const page = await capturePdfDetailLogicalPage(node);
+        pdf = appendPdfPage(pdf, page, context.width);
       } finally {
-        detailNode.remove();
+        node.remove();
       }
     }
   }
-  const rulesNode = await buildExportYouthRulesPart(context);
-  if (rulesNode) {
-    try {
-      canvases.push(...await captureExportRootForPdf(rulesNode));
-    } finally {
-      rulesNode.remove();
-    }
-  }
-  return normalizePdfCanvases(canvases);
+  await appendPart(await buildExportYouthRulesPart(context));
+  return pdf;
 }
 
 async function buildExportCaptureNode(context) {
@@ -14870,44 +14938,37 @@ function fitCanvasToPdfPage(canvas, cssWidth) {
   return { pageW, pageH, imgData: canvas.toDataURL('image/jpeg', PDF_JPEG_QUALITY) };
 }
 
-function canvasesToPdf(canvases, cssWidth) {
-  if (!window.jspdf || !window.jspdf.jsPDF) {
-    throw new Error('jsPDF not loaded');
-  }
+function appendPdfPage(pdf, pageCanvas, cssWidth) {
   const { jsPDF } = window.jspdf;
-  let pdf = null;
-  canvases.forEach((canvas, index) => {
-    const pageCanvas = canvas.pdfSegments ? canvas : finalizePdfPageCanvas(canvas, cssWidth);
-    const { pageW, pageH, imgData } = canvas.pdfSegments
-      ? getPdfDetailPageFormat(pageCanvas, cssWidth)
-      : fitCanvasToPdfPage(pageCanvas, cssWidth);
-    if (index === 0) {
-      pdf = new jsPDF({
-        unit: 'px',
-        format: [pageW, pageH],
-        orientation: pageW >= pageH ? 'l' : 'p',
-        compress: true
-      });
-    } else {
-      pdf.addPage([pageW, pageH], pageW >= pageH ? 'l' : 'p');
-    }
-    if (pageCanvas.pdfSegments) {
-      const scale = pageCanvas.width / pageW;
-      pageCanvas.pdfSegments.forEach(segment => {
-        pdf.addImage(segment.canvas.toDataURL('image/jpeg', PDF_JPEG_QUALITY), 'JPEG',
-          0, segment.top / scale, pageW, segment.canvas.height / scale, undefined, PDF_IMAGE_COMPRESS);
-      });
-    } else {
-      pdf.addImage(imgData, 'JPEG', 0, 0, pageW, pageH, undefined, PDF_IMAGE_COMPRESS);
-    }
-  });
+  const { pageW, pageH, imgData } = pageCanvas.pdfSegments
+    ? getPdfDetailPageFormat(pageCanvas, cssWidth)
+    : fitCanvasToPdfPage(pageCanvas, cssWidth);
+  if (!pdf) {
+    pdf = new jsPDF({
+      unit: 'px',
+      format: [pageW, pageH],
+      orientation: pageW >= pageH ? 'l' : 'p',
+      compress: true
+    });
+  } else {
+    pdf.addPage([pageW, pageH], pageW >= pageH ? 'l' : 'p');
+  }
+  if (pageCanvas.pdfSegments) {
+    const scale = pageCanvas.width / pageW;
+    pageCanvas.pdfSegments.forEach(segment => {
+      pdf.addImage(segment.imgData, 'JPEG',
+        0, segment.top / scale, pageW, segment.height / scale, undefined, PDF_IMAGE_COMPRESS);
+    });
+  } else {
+    pdf.addImage(imgData, 'JPEG', 0, 0, pageW, pageH, undefined, PDF_IMAGE_COMPRESS);
+  }
   return pdf;
 }
 
 async function exportAsPdf() {
   await withExportLock(async (context) => {
-    const canvases = await captureResultsPdfCanvases(context);
-    canvasesToPdf(canvases, context.width).save(exportFileName('pdf', context));
+    const pdf = await buildResultsPdf(context);
+    pdf.save(exportFileName('pdf', context));
     showToast('已下載PDF');
   }, '正在產生 PDF…', exportBtnOf('pdf'), 'PDF  生成中');
 }
@@ -16026,10 +16087,17 @@ function fitPaymentCells(cells) {
   });
 }
 
-function fitPaymentTable() {
-  $$('.payment-table').forEach((table) => {
+// 收起的模式沒有可用寬度，保留量好的字級，待下次顯示再量新版面。
+const pendingPaymentFit = new WeakSet();
+function fitPaymentTable(panel = document) {
+  panel.querySelectorAll('.payment-table').forEach((table) => {
     // 匯出快照已保存畫面字級；其他模式的重算不可再修改這份離屏內容。
     if (table.closest('.export-capture')) return;
+    if (table.closest('.mode-panel[hidden]')) {
+      pendingPaymentFit.add(table);
+      return;
+    }
+    pendingPaymentFit.delete(table);
     // 期數與應繳金額：逐列各自量測，長短不一的列彼此不互相牽制
     table.querySelectorAll('.payment-row').forEach(row => {
       fitPaymentCells([...row.querySelectorAll(':scope > div:not(.period-mid)')]);
@@ -16395,11 +16463,13 @@ function renderPeriodLines() {
   scheduleFitPaymentTable();
 }
 
-// 三模式共用。年、期數或欄位結構改變時交回原本的完整排版。
-// 只重用表格節點，不快取試算值。畫面及匯出都讀取同一份完整明細。
-function refreshYearDetails(box, byYear, format, source, openYears) {
+// 只重用兩次試算共有的年份節點，所有期數仍以本次試算完整更新。
+// 結構不符時從第一年重建；追加年份時，承接這一次已更新月份的累積利息。
+function refreshYearDetails(box, byYear, format, renderYears, source, openYears) {
   const years = Object.keys(byYear);
-  if (!years.length || box.childElementCount !== years.length) return false;
+  const common = Math.min(box.childElementCount, years.length);
+  const rebuild = () => { box.innerHTML = renderYears(years, 0); };
+  if (!common) return rebuild();
   const write = (cell, text) => {
     const node = cell.firstChild;
     if (node && node.nodeType === 3 && !node.nextSibling) {
@@ -16409,15 +16479,15 @@ function refreshYearDetails(box, byYear, format, source, openYears) {
     }
   };
   let cumulative = 0;
-  for (let i = 0; i < years.length; i++) {
+  for (let i = 0; i < common; i++) {
     const key = years[i], rows = byYear[key], item = box.children[i];
     const summary = item.querySelector('.year-summary');
     const body = item.querySelector('tbody');
-    if (!summary || !body || body.rows.length !== rows.length ||
-        item.querySelector('.year-title')?.textContent !== '第 ' + key + ' 年') return false;
+    if (!item.classList.contains('year-item') || !summary || !body || body.rows.length !== rows.length ||
+        item.querySelector('.year-title')?.textContent !== '第 ' + key + ' 年') return rebuild();
     if (source) {
       const indicator = item.querySelector('.yt-year-source-indicator');
-      if (!indicator || item.dataset.year !== key) return false;
+      if (!indicator || item.dataset.year !== key) return rebuild();
       if (indicator.dataset.source !== source) {
         indicator.dataset.source = source;
         indicator.querySelectorAll('.yt-year-source-dot').forEach(dot => {
@@ -16430,7 +16500,7 @@ function refreshYearDetails(box, byYear, format, source, openYears) {
     for (let j = 0; j < rows.length; j++) {
       const r = rows[j], tr = body.rows[j], cells = tr.cells;
       if (cells.length !== 6 || cells[0].textContent !== String(r.period) ||
-          (source && tr.dataset.period !== String(r.period))) return false;
+          (source && tr.dataset.period !== String(r.period))) return rebuild();
       total += r.payment;
       cumulative += r.interest;
       write(cells[1], format(r.payment));
@@ -16442,7 +16512,11 @@ function refreshYearDetails(box, byYear, format, source, openYears) {
     write(summary, '（第' + fmtPeriod(rows[0].period) + '~' + fmtPeriod(rows[rows.length - 1].period) +
       '期 · 合計年付 ' + format(total) + ' 元）');
   }
-  return true;
+  if (common < years.length) {
+    box.insertAdjacentHTML('beforeend', renderYears(years.slice(common), cumulative));
+  } else {
+    while (box.childElementCount > common) box.lastElementChild.remove();
+  }
 }
 
 function renderResults(scrollToResults) {
@@ -16477,9 +16551,8 @@ function renderResults(scrollToResults) {
   $('#detailSub').innerHTML = termSummaryText(schedule.length);
   applyCumInterestVisibility('general', showCumInterest);
 
-  let cumInterest = 0;
   const detailBox = $('#yearAccordion');
-  if (!refreshYearDetails(detailBox, byYear, fmt)) detailBox.innerHTML = Object.keys(byYear).map(y => {
+  refreshYearDetails(detailBox, byYear, fmt, (years, cumInterest) => years.map(y => {
     const rows = byYear[y];
     const total = rows.reduce((s, r) => s + r.payment, 0);
     const lastRow = rows[rows.length - 1];
@@ -16521,7 +16594,7 @@ function renderResults(scrollToResults) {
         </tr></thead>
         <tbody>${bodyRows}</tbody>
       </table></div></div></div>`;
-  }).join('');
+  }).join(''));
 
   $('#results').classList.add('show');
   if (scrollToResults) {
@@ -16938,10 +17011,15 @@ $('#termPills').addEventListener('click', e => {
   maybeRecalc();
 });
 
-// 轉向／視窗改變寬度會改變折行狀況，重新對齊一次
+// 手機工具列、鍵盤只改變可視高度時，仍做鍵盤避讓，不重排欄位或月付表。
+let formLayoutWidth = document.documentElement.clientWidth;
 window.addEventListener('resize', () => {
+  const width = document.documentElement.clientWidth;
+  if (width === formLayoutWidth) return;
+  formLayoutWidth = width;
   if (typeof syncGraceLock === 'function') syncGraceLock();
   document.dispatchEvent(new CustomEvent('app:relayout'));
+  scheduleFitPaymentTable();
 });
 
 $('#gracePills').addEventListener('click', e => {
@@ -17725,7 +17803,6 @@ syncLastPriceRaw();
 persistFormState();
 updateClearRestoreBtns();
 updateCalcButton();
-window.addEventListener('resize', scheduleFitPaymentTable);
 (function () {
   const v = document.getElementById('verLine');
   if (v) v.textContent = VERSION_LINE_TEXT();
@@ -18981,9 +19058,8 @@ window.addEventListener('resize', scheduleFitPaymentTable);
     });
     B('#bdDetailSub').innerHTML = termSummaryText(sched.length);
     applyCumInterestVisibility('burden', bdShowCumInterest);
-    let cum = 0;
     const detailBox = B('#bdYearAccordion');
-    if (!refreshYearDetails(detailBox, byYear, fmt)) detailBox.innerHTML = Object.keys(byYear).map((y) => {
+    refreshYearDetails(detailBox, byYear, fmt, (years, cum) => years.map((y) => {
       const rows = byYear[y];
       const total = rows.reduce((a, r) => a + r.payment, 0);
       const last = rows[rows.length - 1];
@@ -19007,7 +19083,7 @@ window.addEventListener('resize', scheduleFitPaymentTable);
         '<th class="col-principal">當期還本金額</th><th class="col-interest">當期利息金額</th>' +
         '<th class="col-balance">本金餘額</th><th class="col-cum">累積利息</th></tr></thead>' +
         '<tbody>' + body + '</tbody></table></div></div></div>';
-    }).join('');
+    }).join(''));
   }
 
   /* 新增結果卡使用同次正式結果；單位獨立於一般貸款、原四卡小數及清空快照。 */
@@ -19914,6 +19990,8 @@ window.addEventListener('resize', scheduleFitPaymentTable);
     if (typeof updateCalcButton === 'function') updateCalcButton();
     if (typeof window.__ytUpdateBtn === 'function') window.__ytUpdateBtn();
     if (typeof window.__bdUpdateBtn === 'function') window.__bdUpdateBtn();
+    const payment = panels[mode]?.querySelector('.payment-table');
+    if (payment && pendingPaymentFit.has(payment)) fitPaymentTable(panels[mode]);
     if (!opts || opts.restoreScroll !== false) restoreModeScroll(mode);
   }
 
@@ -21206,13 +21284,12 @@ window.addEventListener('resize', () => {
     });
     const byYear = {};
     sch.forEach((r) => { const y = Math.ceil(r.period / 12); (byYear[y] = byYear[y] || []).push(r); });
-    let cum = 0;
     const detailBox = Y('#ytYearAccordion');
-    if (!refreshYearDetails(detailBox, byYear, yuan, detailSrc, ytDetailOpenYears)) detailBox.innerHTML = Object.keys(byYear).map((y) => {
+    refreshYearDetails(detailBox, byYear, yuan, (years, cum) => years.map((y) => {
       const rs = byYear[y], tot = rs.reduce((s, r) => s + r.payment, 0), lastR = rs[rs.length - 1];
       const body = rs.map((r) => { cum += r.interest; return `<tr data-period="${r.period}"><td class="col-period">${r.period}</td><td class="payment-col col-payment">${yuan(r.payment)}</td><td class="col-principal">${yuan(r.principal)}</td><td class="col-interest">${yuan(r.interest)}</td><td class="col-balance">${yuan(r.balance)}</td><td class="col-cum">${yuan(cum)}</td></tr>`; }).join('');
       return `<div class="year-item${ytDetailOpenYears.has(String(y)) ? ' open' : ''}" data-year="${y}"><div class="year-header" onclick="this.parentElement.classList.toggle('open')"><div class="year-header-text"><strong class="year-title">第 ${y} 年</strong><span class="year-summary">（第${String(rs[0].period).padStart(3, '0')}~${String(lastR.period).padStart(3, '0')}期 · 合計年付 ${yuan(tot)} 元）</span></div><span class="yt-year-source-indicator" data-source="${detailSrc}" aria-hidden="true" data-html2canvas-ignore="true"><span class="yt-year-source-dot${detailSrc === 'all' ? ' is-active' : ''}" data-source="all"></span><span class="yt-year-source-dot${detailSrc === 'youth' ? ' is-active' : ''}" data-source="youth"></span><span class="yt-year-source-dot${detailSrc === 'general' ? ' is-active' : ''}" data-source="general"></span></span><span class="arrow">▼</span></div><div class="year-body"><div class="year-table-wrap"><table><colgroup><col class="col-period"><col class="col-payment"><col class="col-principal"><col class="col-interest"><col class="col-balance"><col class="col-cum"></colgroup><thead><tr><th class="col-period">期數</th><th class="col-payment">還款月付金額</th><th class="col-principal">當期還本金額</th><th class="col-interest">當期利息金額</th><th class="col-balance">本金餘額</th><th class="col-cum">累積利息</th></tr></thead><tbody>${body}</tbody></table></div></div></div>`;
-    }).join('');
+    }).join(''), detailSrc, ytDetailOpenYears);
   }
 
   /* ---------- 規格速查 ---------- */
@@ -22926,6 +23003,8 @@ function getBadgeDefault(mode, key, fallback) {
 
   let selected = null, lastFocus = null, dlgSeq = 0;
   function closeDlg() {
+    document.removeEventListener('touchmove', moveDefaultTouch, true);
+    defaultSwipe = null;
     if (calcKeyboard.inputEl && dlg.contains(calcKeyboard.inputEl)) closeCalcKeyboard(false);
     beginAppModalClose(dlg);
     dlg.classList.remove('show');
@@ -22952,6 +23031,8 @@ function getBadgeDefault(mode, key, fallback) {
     lastFocus = document.activeElement;
     const seq = ++dlgSeq;
     dlg.hidden = false;
+    // 鍵盤遮罩可能在卡片外，僅此視窗開啟期間需要在 document 攔截滑動。
+    document.addEventListener('touchmove', moveDefaultTouch, { capture: true, passive: false });
     beginAppModalOpen(dlg, closeDlg);
     requestAnimationFrame(() => {
       if (seq === dlgSeq && !dlg.hidden && dlg.dataset.modalClosing !== '1') dlg.classList.add('show');
@@ -23064,7 +23145,7 @@ function getBadgeDefault(mode, key, fallback) {
   document.addEventListener('pointermove', e => {
     if (defaultSwipe?.id === e.pointerId) moveDefaultSwipe(e, e.clientX, e.clientY);
   }, { capture: true, passive: false });
-  document.addEventListener('touchmove', e => {
+  function moveDefaultTouch(e) {
     if (!defaultSwipe) return;
     if (e.touches.length !== 1) {
       defaultSwipe.rejected = true; defaultSwipe.moved = true;
@@ -23072,7 +23153,7 @@ function getBadgeDefault(mode, key, fallback) {
       return;
     }
     moveDefaultSwipe(e, e.touches[0].clientX, e.touches[0].clientY);
-  }, { capture: true, passive: false });
+  }
   document.addEventListener('pointerup', e => {
     const gesture = defaultSwipe;
     if (!gesture || gesture.id !== e.pointerId) return;
@@ -23187,7 +23268,12 @@ function quickTablePayment(rateIndex, years, rounding) {
   let lastPointerType = touchInput ? 'touch' : 'mouse';
   sheet.classList.toggle('qt-touch-input', touchInput);
   const rateLabel = index => (1 + index * 0.125).toFixed(3) + '%';
-  const fmt = value => value.toLocaleString('en-US');
+  // 速算表只顯示整元。常用範圍只需一個千分位，其他格式沿用原本的在地化。
+  function fmt(value) {
+    if (!Number.isInteger(value) || value < 1000 || value >= 1000000) return value.toLocaleString('en-US');
+    const text = String(value);
+    return text.slice(0, -3) + ',' + text.slice(-3);
+  }
   function normalize(value) {
     const result = defaults();
     if (!value || typeof value !== 'object' || value.schema !== 1) return result;
@@ -23266,8 +23352,8 @@ function quickTablePayment(rateIndex, years, rounding) {
   function table(g) {
     const group = groups[g];
     return `<table class="qt-table" data-qt-group="${g}" aria-label="${group.label}，每貸款100萬元，固定利率、無寬限期，每月應繳金額"><colgroup><col class="qt-rate-col">${prefs.years.map(() => '<col>').join('')}</colgroup><thead><tr><th scope="col" aria-label="條件：年利率與貸款年期">條件</th>${prefs.years.map((year, col) => `<th scope="col"><button type="button" class="qt-year" data-qt-col="${col}" data-qt-group="${g}" aria-pressed="false" aria-label="${year}年，觸控點選高亮，長按修改年期" aria-haspopup="dialog" title="長按修改年期；鍵盤可按 Enter">${year}年</button></th>`).join('')}</tr></thead><tbody>${Array.from({ length:group.count }, (_, k) => {
-      const index = group.start + k;
-      return `<tr data-qt-rate="${index}"><th scope="row"><button type="button" class="qt-rate-button" data-qt-group="${g}" data-qt-rate="${index}" aria-pressed="false" aria-label="${rateLabel(index)}，觸控點選高亮整排" tabindex="${touchInput ? 0 : -1}">${rateLabel(index)}</button></th>${prefs.years.map(year => { const value = fmt(quickTablePayment(index, year, prefs.rounding)); return `<td data-qt-year="${year}"><button type="button" class="qt-cell" data-qt-group="${g}" data-qt-rate="${index}" data-qt-year="${year}" aria-pressed="${marks[g].has(index + ':' + year)}" aria-label="${rateLabel(index)}，${year}年，每月${value}元，點選標記">${value}</button></td>`; }).join('')}</tr>`;
+      const index = group.start + k, label = rateLabel(index);
+      return `<tr data-qt-rate="${index}"><th scope="row"><button type="button" class="qt-rate-button" data-qt-group="${g}" data-qt-rate="${index}" aria-pressed="false" aria-label="${label}，觸控點選高亮整排" tabindex="${touchInput ? 0 : -1}">${label}</button></th>${prefs.years.map(year => { const value = fmt(quickTablePayment(index, year, prefs.rounding)); return `<td data-qt-year="${year}"><button type="button" class="qt-cell" data-qt-group="${g}" data-qt-rate="${index}" data-qt-year="${year}" aria-pressed="false" aria-label="${label}，${year}年，每月${value}元，點選標記">${value}</button></td>`; }).join('')}</tr>`;
     }).join('')}</tbody></table>`;
   }
   let renderedYears = null, renderedRounding = null;
@@ -23299,8 +23385,10 @@ function quickTablePayment(rateIndex, years, rounding) {
               cell.dataset.qtYear = button.dataset.qtYear = String(year);
               if (button.getAttribute('aria-pressed') === 'true') button.setAttribute('aria-pressed', 'false');
             }
+            const text = button.firstChild;
             if (changed || button.textContent !== value) {
-              button.textContent = value;
+              if (text?.nodeType === 3 && !text.nextSibling) text.data = value;
+              else button.textContent = value;
               button.setAttribute('aria-label', `${rateLabel(index)}，${year}年，每月${value}元，點選標記`);
             }
           }
@@ -23391,6 +23479,16 @@ function quickTablePayment(rateIndex, years, rounding) {
     if (g.maxY > 40) g.rejected = true;
   }
   document.addEventListener('pointerdown', e => {
+    // 其他視窗可能攔下自己的 pointerup。速算表未在操作時，不記錄外部觸點，
+    // 但仍讓真正的新按壓解除前一次滑動、長按留下的防誤觸。
+    if (e.pointerType === 'touch' && e.isPrimary) touchPointers.clear();
+    if (!contact && !gestureReady()) {
+      if (e.isPrimary && e.button === 0) {
+        blockedPointers.delete(e.pointerId);
+        blockedFallbackTypes.delete(e.pointerType || 'mouse');
+      }
+      return;
+    }
     if (e.pointerType === 'touch') touchPointers.add(e.pointerId);
     if (contact && e.pointerId !== contact.id) {
       const previousType = contact.type; cancelContact();
