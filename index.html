@@ -4183,6 +4183,8 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
 #quickTableSheet .qt-cell.qt-pointer-return:focus-visible{outline:none}
 #quickTableSheet[data-tracking="moving"] .qt-cell[aria-pressed=true]::before{opacity:.64}
 #amountDialog [hidden]{display:none!important}
+/* 原手指仍按著金框時，避免瀏覽器改為選取剛浮出的文字。 */
+#amountDialog.amt-opening,#amountDialog.amt-opening *,#amountDialog.amt-touch #amountSuffix{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #amountDialog{z-index:550;color-scheme:dark;background:#05121ec2;color:#e8f0f6;padding:12px;touch-action:pan-y pinch-zoom;flex-direction:column;--pay-space:161px}
 /* 空值時把試算結果的空間留在卡片外，輸入第一個數字時欄位不用移位。 */
 #amountDialog:has(#amountPay[hidden])::after{content:"";flex:0 1 var(--pay-space)}
@@ -7774,7 +7776,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.22B";
+const APP_VERSION = "2026.12.22C";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -23791,10 +23793,29 @@ function quickTablePayment(rateIndex, years, rounding) {
     if (!quote || amountFrame) return;
     amountFrame=requestAnimationFrame(()=>{amountFrame=0;placeAmount();});
   }
-  function openAmount(cell){
+  function clearLocalSelection(container) {
+    const sel = window.getSelection();
+    if (sel && !sel.isCollapsed && container.contains(sel.anchorNode) && container.contains(sel.focusNode)) sel.removeAllRanges();
+  }
+  function finishAmountHold(e) {
+    if (quote?.openingId == null || (e && e.pointerId !== quote.openingId)) return;
+    quote.openingId = null;
+    amountDialog.classList.remove('amt-opening');
+  }
+  // 新的按壓一律恢復金額欄的選字與貼上，即使原手指的結束事件遺失。
+  amountDialog.addEventListener('pointerdown', () => finishAmountHold(), true);
+  for (const type of ['selectstart','contextmenu']) {
+    amountDialog.addEventListener(type, e => {
+      if (quote?.openingId != null) e.preventDefault();
+    }, true);
+  }
+  function openAmount(cell, press){
     if (!gestureReady() || quote || !cell.matches('.qt-cell[aria-pressed="true"]')) return;
     cancelContact();
     quote={cell,perMillion:BigInt(cell.textContent.replaceAll(',','')),ceil:prefs.rounding==='ceil'};
+    quote.openingId = press.type === 'touch' ? press.id : null;
+    amountDialog.classList.toggle('amt-touch', press.type === 'touch');
+    amountDialog.classList.toggle('amt-opening', quote.openingId != null);
     sheet.classList.add('amount-open');
     id('amountRate').textContent=rateLabel(Number(cell.dataset.qtRate));
     id('amountYears').textContent=cell.dataset.qtYear+' 年';
@@ -23812,6 +23833,9 @@ function quickTablePayment(rateIndex, years, rounding) {
     if (!quote) return;
     const cell=quote.cell;
     const quoteKeyboardClose=quote.keyboardClose;
+    finishAmountHold();
+    // 隱藏後選取文字可能看似空白，實際仍有範圍。只清除此視窗內的選區。
+    clearLocalSelection(amountDialog);
     if (document.activeElement===loanInput) loanInput.blur();
     if (!parseWan(loanInput.value)) loanInput.value='';
     quote=null;
@@ -23894,7 +23918,7 @@ function quickTablePayment(rateIndex, years, rounding) {
   // One contact owns tap, hold and swipe. Cancelling it keeps the click guard until a fresh press.
   function gestureReady() { return !sheet.hidden && sheet.dataset.modalClosing !== '1' && editor.hidden && getTopAppModal() === sheet; }
   function hasSelection() { const selection = window.getSelection(); return !!selection && !selection.isCollapsed; }
-  function gestureCurrent(g) { return gestureReady() && g.seq === sequence && !hasSelection() && Math.abs(scroller.scrollTop - g.scrollTop) <= 2 && Math.abs(window.scrollY - g.windowY) <= 2; }
+  function gestureCurrent(g) { return gestureReady() && g.seq === sequence && (g.priorSelection || !hasSelection()) && Math.abs(scroller.scrollTop - g.scrollTop) <= 2 && Math.abs(window.scrollY - g.windowY) <= 2; }
   function moveContact(g, e) {
     if (g.lens) { moveLens(g,e); return; }
     g.cx=e.clientX; g.cy=e.clientY;
@@ -23937,10 +23961,12 @@ function quickTablePayment(rateIndex, years, rounding) {
     const marked = cell?.getAttribute('aria-pressed') === 'true';
     if (!isTouch && !yearButton && !marked) return;
     cancelContact(false);
+    // 新按表格數字不受舊選區干擾。按下後才產生的新選取仍由 selectionchange 取消手勢。
+    if (cell) clearLocalSelection(sheet);
     const control = e.target.closest('button,a,input,textarea,select,[contenteditable]:not([contenteditable="false"])');
     const safeControl = !control || control.matches('.qt-cell,.qt-year,.qt-rate-button');
     const g = contact = { id:e.pointerId, type:e.pointerType || 'mouse', x:e.clientX, y:e.clientY, scrollTop:scroller.scrollTop, windowY:window.scrollY,
-      seq:sequence, started:Date.now(), timer:0, moved:false, rejected:false, axis:'', maxY:0,
+      seq:sequence, priorSelection:!!cell && hasSelection(), started:Date.now(), timer:0, moved:false, rejected:false, axis:'', maxY:0,
       canSwipe:isTouch && safeControl && e.clientX > 20 && e.clientX < window.innerWidth - 20 };
     if (yearButton) g.timer = setTimeout(() => {
       if (contact !== g || g.moved || g.rejected || !gestureCurrent(g)) return;
@@ -23951,7 +23977,7 @@ function quickTablePayment(rateIndex, years, rounding) {
       g.timer = setTimeout(() => {
         if (contact !== g || g.moved || g.rejected || !gestureCurrent(g)) return;
         blockContactClick(g);
-        if (marked) { openAmount(cell); return; }
+        if (marked) { openAmount(cell, g); return; }
         g.previous = tracking?.locked ? tracking.el : null;
         g.lens = true;
         follow(hit(g.cx,g.cy) || cell);
@@ -23961,6 +23987,7 @@ function quickTablePayment(rateIndex, years, rounding) {
   document.addEventListener('pointermove', e => { if (contact?.id === e.pointerId) moveContact(contact, e); }, { capture:true, passive:true });
   document.addEventListener('pointerup', e => {
     touchPointers.delete(e.pointerId);
+    finishAmountHold(e);
     const g = contact; if (!g || g.id !== e.pointerId) return;
     if (g.lens) {
       const target = hit(e.clientX,e.clientY);
@@ -23976,7 +24003,7 @@ function quickTablePayment(rateIndex, years, rounding) {
       blockContactClick(g); closeSheet();
     }
   }, true);
-  document.addEventListener('pointercancel', e => { touchPointers.delete(e.pointerId); if (contact?.id === e.pointerId) cancelContact(); }, true);
+  document.addEventListener('pointercancel', e => { touchPointers.delete(e.pointerId); finishAmountHold(e); if (contact?.id === e.pointerId) cancelContact(); }, true);
   document.addEventListener('click', e => {
     if (e.detail === 0 && !e.pointerType && !e.sourceCapabilities?.firesTouchEvents) return;
     const type = e.pointerType || (e.sourceCapabilities?.firesTouchEvents ? 'touch' : lastPointerType);
@@ -23986,9 +24013,9 @@ function quickTablePayment(rateIndex, years, rounding) {
   }, true);
   scroller.addEventListener('scroll', () => { if (!contact?.lens) cancelContact(); }, { passive:true });
   window.addEventListener('scroll', () => cancelContact(), { passive:true });
-  window.addEventListener('blur', () => { cancelContact(); touchPointers.clear(); });
+  window.addEventListener('blur', () => { cancelContact(); finishAmountHold(); touchPointers.clear(); });
   window.addEventListener('resize', () => cancelContact());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelContact(); touchPointers.clear(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelContact(); finishAmountHold(); touchPointers.clear(); } });
   document.addEventListener('selectionchange', () => { if (hasSelection()) cancelContact(); });
   // Window capture runs before the shared modal's document-level Tab handler.
   window.addEventListener('keydown', e => {
