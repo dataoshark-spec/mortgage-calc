@@ -7656,7 +7656,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.21E";
+const APP_VERSION = "2026.12.21F";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -12131,6 +12131,7 @@ function calcCommitValue(rawExpr) {
        絕不能把算式字串寫進正式欄位——之後 getCalcFieldNumeric() 會把它當 0，
        整張還款表默默用 0 算下去。改成還原開鍵盤前的值並明講原因。 */
     const prev = calcKeyboard.prevValid;
+    calcKeyboard.priceDigitEntered = false; // 無效算式還原原值，未提交新總價
     if (prev !== '' && prev != null) setCalcFieldStoredValue(input, prev);
     else clearCalcField(input);
     const divZero = /\/\s*0*(\.0*)?$/.test(raw) || /\/\s*0/.test(raw);
@@ -12459,6 +12460,10 @@ function calcPress(key) {
   if (dotIdx >= 0 && lastNum.length - dotIdx - 1 >= calcKeyboard.maxDecimals) return;
   calcKeyboard.exprFull = null;
   calcKeyboard.pristine = false;
+  // 僅記錄本次接受的總價數字，鑑價留到正式提交時再處理。
+  if (calcKeyboard.inputEl?.id === 'price' || calcKeyboard.inputEl?.id === 'ytPrice') {
+    calcKeyboard.priceDigitEntered = true;
+  }
   // 接受數字即屬編輯；可見 0 再按 0 也必須解除舊分數，不能只看文字有沒有改變。
   calcTouchExactHead(base);
   if (lastNum === '0' && key !== '.') {
@@ -13231,6 +13236,7 @@ function openCalcKeyboard(inputEl, options) {
   calcKeyboard.expr = getCalcFieldRawString(inputEl);
   // 記下開鍵盤前的合法值，算式無效時原值放回去，不留下 "100/0" 這種字串
   calcKeyboard.prevValid = getCalcFieldRawString(inputEl);
+  calcKeyboard.priceDigitEntered = false;
   calcKeyboard.pristine = true;
   calcKeyboard.allowNegative = !!options.allowNegative;
   /* 嚴格整數欄（一般貸款 ratio）正式值仍只收整數，
@@ -16745,13 +16751,13 @@ function renderRateRows() {
   syncAddRateButton();
 }
 
-/* 只比對本次開鍵盤前與提交後的總價。首次填入、改價或清空才移除同模式鑑價。
-   按元比較，等值算式、單純開關鍵盤、載入與還原資料不清除。 */
+/* 有效總價重輸後即使同價，也可能是另一間房。只在提交時清掉同模式鑑價。
+   原總價變更或清空沿用既有處理。只開關鍵盤或還原資料不清除。 */
 function clearAppraisalOnPriceEdit(price, appraisal) {
   if (price !== calcKeyboard.inputEl) return false;
   const before = wanStringToYuan(calcKeyboard.prevValid) || 0;
   const after = wanStringToYuan(getCalcFieldRawString(price)) || 0;
-  if (before === after) return false;
+  if (before === after && !(after > 0 && calcKeyboard.priceDigitEntered)) return false;
   clearCalcField(appraisal);
   return true;
 }
