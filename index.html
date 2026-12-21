@@ -7656,7 +7656,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.21F";
+const APP_VERSION = "2026.12.21G";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -10190,7 +10190,10 @@ window.__glHasCleared = function () { return !!clearSnapshot; };
 function enterClearedState(opts) {
   opts = opts || {};
   const hadContent = formHasContent();
-  if (hadContent) clearSnapshot = captureFormState();
+  if (hadContent) {
+    clearSnapshot = captureFormState();
+    clearPositions.set('general', captureClearPosition());
+  }
   persistClearSnapshot();
 
   clearCalcField($('#price'));
@@ -16478,6 +16481,7 @@ function getRateValidationError() {
 }
 
 function scrollToResultsTop() {
+  const sequence = modeRestoreSequence;
   const mode = document.body.dataset.mode;
   const target = mode === 'youth' ? ($('#ytConditionsBox') || $('#conditionsBox'))
     : mode === 'burden' ? ($('#bdConditionsBox') || $('#conditionsBox'))
@@ -16487,6 +16491,7 @@ function scrollToResultsTop() {
   const pad = 8;
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
+      if (sequence !== modeRestoreSequence) return;
       const stickyH = sticky ? sticky.getBoundingClientRect().height : 0;
       const top = window.scrollY + target.getBoundingClientRect().top - stickyH - pad;
       window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
@@ -17270,16 +17275,92 @@ document.addEventListener('keydown', (e) => {
     showAppAlert('試算時發生錯誤，請重新整理頁面後再試');
   }
 });
+// 位置只屬於目前分頁的清空快照，不寫入試算資料。再次清空空表時沿用原位置。
+const clearPositions = new Map();
+function visibleYears() {
+  return document.querySelectorAll('.mode-panel:not([hidden]) .results.show .year-item');
+}
+function captureClearPosition() {
+  const open = [];
+  visibleYears().forEach((item, index) => {
+    if (item.classList.contains('open')) open.push(index);
+  });
+  return { y: window.scrollY, open };
+}
+function restoreClearPosition(mode) {
+  const position = clearPositions.get(mode);
+  if (!position) return; // 重新開頁後只有舊數值，沒有當時的版面位置
+  clearPositions.delete(mode);
+  // 青安未通過時，還原會依原規則收合一般貸款。回到該標題，勿改變匯出範圍。
+  const heading = position.inLoan && document.querySelector('#ytGeneralLoanToggle[aria-expanded="false"]:not([hidden])');
+  if (heading && heading.getClientRects().length) {
+    const top = document.querySelector('.sticky-top').getBoundingClientRect().bottom;
+    scrollAfterClearAction(window.scrollY + heading.getBoundingClientRect().top - top - 8);
+    return;
+  }
+  const years = visibleYears();
+  for (const index of position.open) {
+    const item = years[index];
+    if (!item || !yearDetails.has(item)) continue;
+    ensureYearTable(item);
+    item.classList.add('open');
+  }
+  scrollAfterClearAction(position.y);
+}
+let modeRestoreSequence = 0;
+let stopClearScroll = null;
+function scrollAfterClearAction(y) {
+  stopClearScroll?.();
+  const sequence = ++modeRestoreSequence;
+  cancelMissingFieldGuide();
+  const from = window.scrollY;
+  const max = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+  // 青安頁尾的問答靠近畫面才排版。讓瀏覽器依當下範圍限制位置，排版後再對齊。
+  const faq = y > 0 && document.querySelector('#modeYouth:not([hidden]) #ytResults.show #ytSpecBlock .yt-qa');
+  const nearFaq = faq && y + window.innerHeight >= from + faq.getBoundingClientRect().top;
+  let settle = nearFaq ? 3 : 0;
+  const to = Math.max(0, nearFaq ? y : Math.min(max, y));
+  const move = top => window.scrollTo({top, behavior: 'instant'});
+  const instant = Math.abs(to - from) < 1 || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (instant && !settle) {
+    move(to);
+    return;
+  }
+
+  // 只在動畫中監聽。由使用者接手捲動或點按時立即停止，不攔截事件。
+  const signals = ['pointerdown', 'touchstart', 'wheel', 'keydown', 'pagehide'];
+  let frame;
+  function stop() {
+    cancelAnimationFrame(frame);
+    signals.forEach(type => window.removeEventListener(type, stop, true));
+    stopClearScroll = null;
+  }
+  stopClearScroll = stop;
+  signals.forEach(type => window.addEventListener(type, stop, {capture: true, passive: true}));
+  move(instant ? to : from); // 中止前一次試算可能尚未結束的瀏覽器平滑捲動
+  const start = performance.now();
+  function tick(now) {
+    if (sequence !== modeRestoreSequence) return stop();
+    const t = instant ? 1 : Math.min(1, Math.max(0, (now - start) / 240));
+    move(to + (from - to) * (1 - t) ** 3);
+    if (t === 1 && settle-- <= 0) stop();
+    else frame = requestAnimationFrame(tick);
+  }
+  frame = requestAnimationFrame(tick);
+}
+
 $('#clearBtn').addEventListener('click', () => {
   const mode = document.body.dataset.mode;
   if (mode === 'youth' || mode === 'burden') {
     const fn = mode === 'youth' ? window.__ytClear : window.__bdClear;
-    if (typeof fn === 'function') fn();
+    if (typeof fn !== 'function') return;
+    fn();
     if (typeof window.__syncRestoreBtn === 'function') window.__syncRestoreBtn();
     showToast('已清空數值');
-    return;
+  } else {
+    enterClearedState();
   }
-  enterClearedState();
+  scrollAfterClearAction(0);
 });
 $('#aprInfoBtn')?.addEventListener('click', showAprInfo);
 $('#restoreBtn').addEventListener('click', () => {
@@ -17289,9 +17370,11 @@ $('#restoreBtn').addEventListener('click', () => {
     if (typeof fn !== 'function' || fn() === false) return;
     if (typeof window.__syncRestoreBtn === 'function') window.__syncRestoreBtn();
     showToast('', { html: toastLines(tOk('已恢復') + ' 清空前的數值') });
-    return;
+  } else {
+    if (!clearSnapshot) return;
+    restoreClearedState();
   }
-  restoreClearedState();
+  restoreClearPosition(mode);
 });
 
 $('#periodDots').addEventListener('click', (e) => {
@@ -19818,7 +19901,10 @@ updateCalcButton();
   }
 
   window.__bdClear = function () {
-    if (hasContent()) bdCleared = capture();
+    if (hasContent()) {
+      bdCleared = capture();
+      clearPositions.set('burden', captureClearPosition());
+    }
     persistCleared();
     FIELDS.forEach((id) => clearCalcField(B(id)));
     bdStoredIssues = []; bdSyncStoredIssueMarks();
@@ -19955,7 +20041,6 @@ updateCalcButton();
   window.__syncRestoreBtn = function (mode) { syncRestoreBtn(mode); };
 
   const modeScroll = Object.create(null);
-  let modeRestoreSequence = 0;
   function currentScrollY() {
     return window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
   }
@@ -22785,11 +22870,21 @@ window.addEventListener('resize', () => {
     return !looksLikeFreshClear(ytCleared);
   }
   window.__ytClear = function () {
+    const position = captureClearPosition(); // 收合結果前先取位置
+    position.source = detailSrc;
+    if (ytGeneralLoanExpanded && !last?.pass) {
+      const box = Y('#ytGeneralLoanBox').getBoundingClientRect();
+      const line = document.querySelector('.sticky-top').getBoundingClientRect().bottom + 12;
+      position.inLoan = box.top <= line && line < box.bottom;
+    }
     ytGeneralLoanExpanded = false;
     syncYouthGeneralLoanView();
     resetYouthDetailReading();
     // 已經有快照、而且清空後沒有再改過任何條件 → 這次清空沒有新東西可存，保留原快照
-    if (!ytCleared || ytHasUserInput()) ytCleared = capture();
+    if (!ytCleared || ytHasUserInput()) {
+      ytCleared = capture();
+      clearPositions.set('youth', position);
+    }
     persistCleared();
     // 五項清空選項已明確重設；原錯誤證據完整保留在上方清空前快照。
     ytIssues=Object.fromEntries(Object.entries(ytIssues).filter(([key])=>['region','#ytShare'].includes(key)));
@@ -22839,6 +22934,13 @@ window.addEventListener('resize', () => {
     ytSuppressDirty++;
     try{const saved=ytCleared;ytCleared=null;apply(saved);persistCleared();persist();markStale();}
     finally{ytSuppressDirty--;setDirtySinceClear(false);ytObservedFingerprint=ytStateFingerprint();}
+    // 恢復展開的年度前，先切回原本閱讀的明細來源，只用本次重算的資料。
+    const position = clearPositions.get('youth');
+    if (position?.open.length && position.source !== detailSrc && youthDetailNavigationReady()
+        && youthDetailAvailableSources().includes(position.source)) {
+      detailSrc = position.source;
+      renderDetail();
+    }
   };
   window.__ytHasCleared = function () { return !!ytCleared; };
   // 期數單位為兩個面板共用，另一邊切換時同步重繪本面板
