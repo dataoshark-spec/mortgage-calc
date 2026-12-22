@@ -7833,7 +7833,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.22E";
+const APP_VERSION = "2026.12.22F";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -12720,6 +12720,13 @@ function bindCalcKeyboardSwipeDismiss(backdrop) {
     const dy = e.clientY - ptr.y0;
     if (!ptr.moved && (Math.abs(dx) > MOVE_TH || Math.abs(dy) > MOVE_TH)) ptr.moved = true;
   });
+  // 速算表鍵盤的拖移由這裡處理，避免瀏覽器把下一次輕點當成中止慣性捲動。
+  // 保留輕點、手指微晃及多指手勢的預設處理。
+  if (calcKeyboard.localEditor) {
+    backdrop.querySelector('.calc-sheet-panel').addEventListener('touchmove', e => {
+      if (ptr?.panelTouch && ptr.moved && e.touches.length === 1 && e.cancelable) e.preventDefault();
+    }, {passive:false});
+  }
   backdrop.addEventListener('pointerup', finishPointer);
   backdrop.addEventListener('pointercancel', clearPtr);
   backdrop.addEventListener('click', (e) => {
@@ -24251,7 +24258,17 @@ function quickTablePayment(rateIndex, years, rounding) {
   cards.addEventListener('focusout', e => { e.target.closest('.qt-year,.qt-cell')?.classList.remove('qt-pointer-return'); });
   cards.addEventListener('animationend', e => { if (e.animationName === 'qt-year-applied') e.target.classList.remove('qt-year-applied'); });
   cards.addEventListener('contextmenu', e => {
-    if (e.target.closest('.qt-year') || (touchInput && e.target.closest('.qt-cell'))) e.preventDefault();
+    const cell = e.target.closest('.qt-cell');
+    // 觸控長按也會送出 contextmenu，仍交給原本的長按計時器處理。
+    const rightMouse = e.button === 2 && !e.sourceCapabilities?.firesTouchEvents &&
+      (e.pointerType ? e.pointerType === 'mouse' : !touchInput);
+    if (rightMouse && cell?.getAttribute('aria-pressed') === 'true' && gestureReady()) {
+      e.preventDefault();
+      clearLocalSelection(sheet);
+      openAmount(cell, {type:'mouse'});
+      return;
+    }
+    if (e.target.closest('.qt-year') || (touchInput && cell)) e.preventDefault();
   });
   cards.addEventListener('dblclick', e => { const button = e.target.closest('.qt-year'); if (button && lastPointerType !== 'touch') openEditor(button); });
   cards.addEventListener('keydown', e => { const button = e.target.closest('.qt-year'); if (button && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (!e.repeat) openEditor(button, true); } });
