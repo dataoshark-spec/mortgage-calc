@@ -4217,6 +4217,8 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
 .amt-pay{margin-top:17px;border-top:1px solid #3f586a;padding-top:13px}
 .amt-pay header{display:flex;align-items:center;justify-content:center;gap:9px;font-size:14px}
 #amountRounding{color:#b0c6d5;font-size:12px;line-height:1.1;padding-left:9px;border-left:1px solid #51697b}
+#amountDialog:not(.short-amt) #amountRounding{position:relative;top:.25px}
+#amountDialog.amt-touch:not(.short-amt) #amountRounding{top:.5px}
 .amt-total{text-align:center;font-weight:600;font-size:30px;line-height:1.4;color:#ffdb92;margin-top:2px;overflow-wrap:anywhere}
 .amt-total small{font-size:16px;font-weight:500}
 .amt-pay .amt-total.long-sum{font-size:clamp(16px,5.8vw,21px);white-space:nowrap}
@@ -7833,7 +7835,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.22I";
+const APP_VERSION = "2026.12.22J";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
