@@ -4171,6 +4171,18 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
 #quickTableSheet .qt-rounding-slot{align-self:end;justify-self:end;min-width:0}
 #quickTableSheet .qt-fixed-range{margin:0 8px;padding:5px 5px 7px;border:1px solid #344958;border-bottom:0;border-radius:9px 9px 0 0;background:#1d2d3b}
 #quickTableSheet .qt-range-static{cursor:default}
+/* 沿用橫幅的左右排列，不另建定位層。 */
+#quickTablePeek{display:none;align-items:baseline;gap:4px;margin-right:1px;pointer-events:none;user-select:none;white-space:nowrap;font-size:23px;font-weight:600;font-variant-numeric:tabular-nums;line-height:1.12;color:#ffdf98}
+#quickTablePeek .qt-peek-unit{font-size:13px;font-weight:500;color:#f3d593}
+#quickTableSheet[data-tracking="moving"] #quickTablePeek:not([hidden]){display:flex}
+@media(hover:hover){
+  #quickTableSheet:not(.qt-touch-input):has(.qt-cell:hover) #quickTablePeek:not([hidden]){display:flex}
+}
+@container(min-width:600px){
+  #quickTablePeek{margin-right:4px;font-size:24px;gap:5px}
+  #quickTablePeek .qt-peek-unit{font-size:14px}
+}
+@container(max-width:320px){#quickTablePeek{margin-right:0;font-size:20px}}
 #quickTableSheet .qt-range-single{margin-bottom:0;overflow:visible;border-top:0;border-radius:0 0 9px 9px;padding-top:0}
 #quickTableSheet .qt-table-wrap{padding-top:0}
 #quickTableSheet .qt-table thead th{position:sticky;top:0;z-index:3;box-shadow:0 1px 0 #607283}
@@ -5641,7 +5653,7 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
       <p class="qt-kicker">每貸款 100 萬元</p>
     </div><p class="qt-description">· 本息平均攤還（方式）<br>· 每月應繳金額（元整）</p></div>
     <div class="qt-rounding-slot"><button type="button" id="quickTableRounding" class="qt-rounding"><span class="qt-round-prefix">目前：</span><span id="quickTableRoundValue"></span><span id="quickTableRoundDefault">（預設）</span><svg class="qt-switch" viewBox="0 0 24 20" aria-hidden="true"><path d="M3 6H21M17.5 2.5L21 6L17.5 9.5M21 14H3M6.5 10.5L3 14L6.5 17.5"/></svg></button></div></div>
-    <div class="qt-fixed-range"><div class="qt-range-toggle qt-range-static"><span><b>1.000%–16.000%</b><small>121 組利率 · 間距 0.125%</small></span></div></div>
+    <div class="qt-fixed-range"><div class="qt-range-toggle qt-range-static"><span><b>1.000%–16.000%</b><small>121 組利率 · 間距 0.125%</small></span><span id="quickTablePeek" aria-hidden="true" hidden><span></span> <span class="qt-peek-unit">元</span></span></div></div>
   </div></div>
   <div class="spec-sheet-scroll qt-scroll"><div class="qt-content"><div id="quickTableCards" class="qt-cards"></div></div></div>
   <div id="quickTableStatus" class="qt-sr" role="status" aria-live="polite"></div>
@@ -7835,7 +7847,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.22K";
+const APP_VERSION = "2026.12.22L";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -23566,6 +23578,17 @@ function quickTablePayment(rateIndex, years, rounding) {
   const error = document.getElementById('quickTableYearError');
   const roundButton = document.getElementById('quickTableRounding');
   const status = document.getElementById('quickTableStatus');
+  const peek = document.getElementById('quickTablePeek');
+  // 只讀格內已取整的顯示值。預覽不參與金框、表頭選取或試算。
+  function showPeek(cell) {
+    const value = cell ? cell.textContent : '';
+    if (peek.firstElementChild.textContent !== value) peek.firstElementChild.textContent = value;
+    const hidden = !value;
+    if (peek.hidden !== hidden) peek.hidden = hidden;
+  }
+  function refreshMousePeek() {
+    if (!touchInput && !sheet.hidden) showPeek(gestureReady() ? cards.querySelector('.qt-cell:hover') : null);
+  }
   const KEY = 'mortgage-quick-table-ui-v1';
   const defaults = () => ({ schema: 1, years: [15,20,25,30,35,40], opens: [true,false,false], rounding: 'round' });
   const groups = [{ label:'1.000%–16.000%', start:0, count:121 }];
@@ -23656,13 +23679,23 @@ function quickTablePayment(rateIndex, years, rounding) {
     const next = type === 'touch';
     if (next === touchInput) return;
     touchInput = next; sheet.classList.toggle('qt-touch-input', next);
+    showPeek(null);
     if (!next) {
       cancelContact(); clearLens();
       groups.forEach((_, g) => clearAxes(g));
     }
     syncAxes(true);
   }
-  sheet.addEventListener('pointerover', e => { if (e.pointerType === 'mouse' && touchInput) setInputMode('mouse'); });
+  sheet.addEventListener('pointerover', e => {
+    if (e.pointerType === 'mouse' && touchInput) setInputMode('mouse');
+    if (!touchInput && e.pointerType !== 'touch') {
+      const cell = e.target.closest('.qt-cell');
+      showPeek(cell && gestureReady() ? cell : null);
+    }
+  });
+  sheet.addEventListener('pointerleave', () => { if (!touchInput) showPeek(null); });
+  // 滑鼠停在原地也可能因捲動、重繪或切換取整而改變交點。
+  scroller.addEventListener('scroll', refreshMousePeek, {passive:true});
   function updateControls() {
     const value = prefs.rounding === 'ceil' ? '無條件進位到元' : '四捨五入到元';
     document.getElementById('quickTableRoundValue').textContent = value;
@@ -23719,6 +23752,7 @@ function quickTablePayment(rateIndex, years, rounding) {
     if (renderedRounding !== prefs.rounding) updateControls();
     renderedYears = prefs.years.slice();
     renderedRounding = prefs.rounding;
+    if (!reopen) refreshMousePeek();
   }
   function closeEditor(restore = true) {
     if (editor.hidden) return null;
@@ -23814,7 +23848,7 @@ function quickTablePayment(rateIndex, years, rounding) {
   });
   function openEditor(button, keyboard = false, touch = false) {
     if (!editor.hidden || sheet.hidden) return;
-    cancelContact(); clearLens();
+    cancelContact(); clearLens(); showPeek(null);
     cards.querySelectorAll('.qt-year-applied').forEach(el => el.classList.remove('qt-year-applied'));
     editing = { col:Number(button.dataset.qtCol), group:Number(button.dataset.qtGroup), keyboard };
     input.readOnly = touch;
@@ -23827,7 +23861,7 @@ function quickTablePayment(rateIndex, years, rounding) {
   }
   function closeSheet() {
     if (sheet.hidden || sheet.dataset.modalClosing === '1') return;
-    cancelContact(); clearLens(); closeAmount(false); loanInput.value = ''; closeEditor(false); marks.forEach(set => set.clear()); groups.forEach((_, g) => clearAxes(g));
+    cancelContact(); clearLens(); showPeek(null); closeAmount(false); loanInput.value = ''; closeEditor(false); marks.forEach(set => set.clear()); groups.forEach((_, g) => clearAxes(g));
     beginAppModalClose(sheet); sheet.classList.remove('show');
     const closeSequence = ++sequence;
     setTimeout(() => { if (sequence === closeSequence) sheet.hidden = true; }, 150);
@@ -24023,6 +24057,7 @@ function quickTablePayment(rateIndex, years, rounding) {
     quote.openingId = press.type === 'touch' ? press.id : null;
     amountDialog.classList.toggle('amt-touch', press.type === 'touch');
     amountDialog.classList.toggle('amt-opening', quote.openingId != null);
+    showPeek(null);
     sheet.classList.add('amount-open');
     id('amountRate').textContent=rateLabel(Number(cell.dataset.qtRate));
     id('amountYears').textContent=cell.dataset.qtYear+' 年';
@@ -24091,12 +24126,14 @@ function quickTablePayment(rateIndex, years, rounding) {
   function clearLens() {
     if (!tracking) return;
     tracking = null; delete sheet.dataset.tracking;
+    showPeek(null);
     syncAxes();
   }
   function follow(el) {
     if (!el || tracking?.el === el) return;
     tracking = {el, rate:Number(el.dataset.qtRate), year:Number(el.dataset.qtYear)};
     sheet.dataset.tracking = 'moving';
+    showPeek(el);
     syncAxes();
   }
   function hit(x,y) {
