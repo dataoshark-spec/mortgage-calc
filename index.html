@@ -4043,7 +4043,7 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
 .qt-head h2{font-size:16px;font-weight:500;letter-spacing:.5px;margin:0;line-height:1.5;color:#e0e9f2}
 .qt-close{width:32px;height:32px;padding:0;flex:none;display:grid;place-items:center;border:1px solid #8099ab;border-radius:7px;background:transparent;color:#fff}
 .qt-close svg{width:18px;height:18px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;pointer-events:none}
-#quickTableSheet .qt-scroll{flex:1;min-height:0;padding:0 0 calc(18px + var(--safe-bottom));overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
+#quickTableSheet .qt-scroll{flex:1;min-height:0;scrollbar-gutter:stable;padding:0 0 calc(18px + var(--safe-bottom));overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain}
 .qt-content{width:100%;max-width:780px;margin:auto;container-type:inline-size}
 .qt-intro{padding:18px 14px 9px}.qt-intro-title{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:32px;margin-bottom:8px}
 .qt-kicker{font-size:18px;font-weight:600;line-height:1.4;margin:0;white-space:nowrap}
@@ -4212,7 +4212,7 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
 #amountClear svg{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round}
 #amountDialog button:active{background:#fff1}
 #amountDialog button:focus-visible{outline:2px solid #edcc87;outline-offset:-3px}
-#amountError{font-size:13px;color:#ffc5a7;margin-top:6px}
+#amountError{text-align:center;font-size:13px;color:#ffc5a7;margin-top:6px}
 #amountError:empty{display:none}
 .amt-pay{margin-top:17px;border-top:1px solid #3f586a;padding-top:13px}
 .amt-pay header{display:flex;align-items:center;justify-content:center;gap:9px;font-size:14px}
@@ -7833,7 +7833,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.22H";
+const APP_VERSION = "2026.12.22I";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
