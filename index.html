@@ -4187,7 +4187,7 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
 #amountDialog.amt-opening,#amountDialog.amt-opening *,#amountDialog.amt-touch #amountSuffix{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #amountDialog{z-index:550;color-scheme:dark;background:#05121ec2;color:#e8f0f6;padding:12px;touch-action:pan-y pinch-zoom;flex-direction:column;--pay-space:161px}
 /* 空值時把試算結果的空間留在卡片外，輸入第一個數字時欄位不用移位。 */
-#amountDialog:has(#amountPay[hidden])::after{content:"";flex:0 1 var(--pay-space)}
+#amountDialog:not(.amt-touch):has(#amountPay[hidden])::after{content:"";flex:0 1 var(--pay-space)}
 #amountDialog .amt-card{flex:none}
 #amountDialog button{cursor:pointer;font:inherit;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .amt-card{width:min(360px,100%);max-height:100%;overflow:auto;overscroll-behavior:contain;border:1px solid #506879;border-radius:18px;background:#192d3e;box-shadow:0 18px 48px #02091070;scrollbar-width:thin;font-variant-numeric:tabular-nums}
@@ -4259,7 +4259,32 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
 .amt-pad>.calc-sheet-panel{pointer-events:auto}
 #amountDialog.amt-touch #amountInput{cursor:pointer;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
 #amountDialog.amt-touch .amt-field:has(.calc-active){border-color:#f2d18b;box-shadow:0 0 0 2px #f1cd7917}
-#amountDialog.amt-editing{padding-bottom:calc(var(--amt-pad-h) + 8px)}
+/* 手指輸入時只留一行即時月付，收鍵盤後才展開算式。 */
+#amountDialog.amt-editing{justify-content:flex-end;padding-bottom:calc(var(--amt-pad-h) + 14px)}
+#amountDialog.amt-editing .amt-field{min-height:46px}
+#amountDialog.amt-editing :is(#amountMath,#amountRounding){display:none}
+.amt-pending{display:none}
+#amountDialog.amt-editing :is(.amt-pay:not([hidden]),.amt-pending:has(+ #amountPay[hidden])){
+  display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;
+  border-top:1px solid #3f586a;margin-top:8px;padding-top:6px;min-height:36px;font-size:14px
+}
+#amountDialog.amt-editing .amt-pending span:last-child{font-size:13px;color:#b0c6d5}
+#amountDialog.amt-editing .amt-total{font-size:19px;margin:0}
+#amountDialog.amt-editing .amt-total.extra-long-sum{font-size:15px}
+#amountDialog.amt-editing .amt-total small{font-size:14px}
+#quickTableYearDialog.year-touch{touch-action:pan-y pinch-zoom;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+#quickTableYearDialog.year-touch input{cursor:pointer;caret-color:transparent}
+#quickTableYearDialog.year-touch input.calc-active{border-color:#f2d18b}
+#quickTableYearDialog.year-editing{align-items:flex-end;padding:8px 16px calc(var(--year-pad-h) + 14px)}
+#quickTableYearDialog.year-editing .qt-year-card{max-height:100%;overscroll-behavior:contain;padding:16px}
+.year-editing .qt-year-card h3{margin-bottom:14px}
+.year-editing .qt-year-actions{margin-top:14px}
+@media(max-height:600px){
+  #quickTableYearDialog.year-editing .qt-year-card{padding:10px 14px}
+  .year-editing .qt-year-card h3{margin-bottom:6px;font-size:16px}
+  .year-editing .qt-year-input input{min-height:40px;padding-block:6px}
+  .year-editing .qt-year-actions{margin-top:8px}
+}
 @media(max-height:720px){
   .amt-pad>.calc-sheet-panel{padding:7px 10px calc(7px + env(safe-area-inset-bottom,0px))}
   .amt-pad .calc-grid{gap:4px}
@@ -4275,7 +4300,8 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
   .calc-backdrop.amt-pad{left:52%;align-items:center}
   .amt-pad>.calc-sheet-panel{width:calc(100% - 16px);border-radius:16px;padding:7px 10px}
   .amt-pad .calc-btn,.amt-pad .calc-btn-done{height:clamp(32px,calc((100dvh - 54px)/6),52px)}
-  #amountDialog.amt-editing{padding-right:48%;padding-bottom:6px}
+  #amountDialog.amt-editing{padding-right:48%;padding-bottom:6px;justify-content:center}
+  #quickTableYearDialog.year-editing{padding:6px 48% 6px 8px;align-items:center}
 }
 #amountDialog.amt-editing.short-amt .amt-total{line-height:1.2}
 #amountDialog.amt-editing.short-amt .amt-top{padding-left:12px}
@@ -5620,8 +5646,8 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
 </section>
 <div id="quickTableYearDialog" class="yt-set" role="dialog" aria-modal="true" aria-labelledby="quickTableYearTitle" hidden>
   <form id="quickTableYearForm" class="qt-year-card" novalidate>
-    <h3 id="quickTableYearTitle">修改貸款年期</h3>
-    <div class="qt-year-input"><input id="quickTableYearInput" type="text" inputmode="numeric" maxlength="2" autocomplete="off" spellcheck="false" aria-label="貸款年期" aria-describedby="quickTableYearError"><span>年</span></div>
+    <h3 id="quickTableYearTitle" tabindex="-1">修改貸款年期</h3>
+    <div class="qt-year-input"><input id="quickTableYearInput" data-calc-integer="true" type="text" inputmode="numeric" maxlength="2" autocomplete="off" spellcheck="false" aria-label="貸款年期" aria-describedby="quickTableYearError"><span>年</span></div>
     <div id="quickTableYearError" role="alert"></div>
     <div class="qt-year-actions"><button type="button" id="quickTableYearCancel">取消</button><button type="submit">套用</button></div>
   </form>
@@ -5648,6 +5674,7 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
         <span id="amountSuffix">萬元</span>
       </div>
       <p id="amountError" role="alert"></p>
+      <div class="amt-pending"><span>每月應繳金額</span><span>輸入後顯示</span></div>
       <section class="amt-pay" id="amountPay" aria-labelledby="amountMonthly" hidden>
         <header><span id="amountMonthly">每月應繳金額</span><span id="amountRounding"></span></header>
         <div class="amt-total"><output id="amountResult" for="amountInput" aria-label="每月應繳金額，元"></output> <small>元</small></div>
@@ -7806,7 +7833,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.22D";
+const APP_VERSION = "2026.12.22E";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -12657,11 +12684,15 @@ function bindCalcKeyboardSwipeDismiss(backdrop) {
     if (!ptr || e.pointerId !== ptr.id) return;
     const dx = e.clientX - ptr.x0;
     const dy = e.clientY - ptr.y0;
-    const swiped = Math.abs(dx) > SWIPE_TH || dy > SWIPE_TH;
+    // 只有從面板開始的手指滑動可立即關閉。斜向上滑以主要方向判斷。
+    const panelTouch = ptr.panelTouch;
+    const swiped = panelTouch
+      ? (Math.abs(dx) > SWIPE_TH && Math.abs(dx) > Math.abs(dy)) || dy > SWIPE_TH
+      : Math.abs(dx) > SWIPE_TH || dy > SWIPE_TH;
     const moved = ptr.moved;
     clearPtr();
     if (swiped) {
-      if (calcIsOpenGuarded(backdrop)) return;
+      if (!panelTouch && calcIsOpenGuarded(backdrop)) return;
       try { e.preventDefault(); } catch (_) {}
       backdrop._calcIgnoreClick = true;
       setTimeout(() => { backdrop._calcIgnoreClick = false; }, 450);
@@ -12680,7 +12711,8 @@ function bindCalcKeyboardSwipeDismiss(backdrop) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     clearPtr();
     backdrop._calcIgnoreClick = false;
-    ptr = { id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false };
+    ptr = { id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false,
+      panelTouch: e.pointerType === 'touch' && !!e.target.closest('.calc-sheet-panel') };
   });
   backdrop.addEventListener('pointermove', (e) => {
     if (!ptr || e.pointerId !== ptr.id) return;
@@ -12689,7 +12721,7 @@ function bindCalcKeyboardSwipeDismiss(backdrop) {
     if (!ptr.moved && (Math.abs(dx) > MOVE_TH || Math.abs(dy) > MOVE_TH)) ptr.moved = true;
   });
   backdrop.addEventListener('pointerup', finishPointer);
-  backdrop.addEventListener('pointercancel', finishPointer);
+  backdrop.addEventListener('pointercancel', clearPtr);
   backdrop.addEventListener('click', (e) => {
     if (!backdrop._calcIgnoreClick) return;
     e.preventDefault();
@@ -13275,7 +13307,7 @@ function keepRegionNameVisible(el, card, anchor, bottom) {
 
 function fitQuickYearEditor(anchor) {
   const dlg = document.getElementById('quickTableYearDialog');
-  if (!dlg || dlg.hidden) return;
+  if (!dlg || dlg.hidden || dlg.classList.contains('year-touch')) return;
   // 系統鍵盤只縮小可視範圍時，保留遮罩大小，在可視區內置中表單。
   const rect = dlg.getBoundingClientRect();
   const top = Math.max(0, anchor.viewportTop - rect.top);
@@ -17578,7 +17610,7 @@ $('#conditionsToggle').addEventListener('click', () => {
 function bindInfoSheetSwipe(sheet, onSwipe) {
   let start = null;
   sheet.addEventListener('touchstart', e => {
-    start = e.touches.length === 1 && !e.target.closest('input, textarea') ? e.touches[0] : null;
+    start = e.touches.length === 1 && !e.target.closest('input, textarea, #amountDialog.amt-touch .amt-field') ? e.touches[0] : null;
   }, { passive: true });
   sheet.addEventListener('touchcancel', () => { start = null; }, { passive: true });
   sheet.addEventListener('touchmove', e => {
@@ -23682,6 +23714,8 @@ function quickTablePayment(rateIndex, years, rounding) {
   }
   function closeEditor(restore = true) {
     if (editor.hidden) return null;
+    if (yearPadOpen()) closeCalcKeyboard(false);
+    editor.classList.remove('year-touch');
     cancelContact(); beginAppModalClose(editor); editor.classList.remove('show'); editor.hidden = true;
     editor.style.paddingTop = editor.style.paddingBottom = '';
     editor.querySelector('.qt-year-card').style.maxHeight = '';
@@ -23701,14 +23735,87 @@ function quickTablePayment(rateIndex, years, rounding) {
     clearTimeout(yearFlashTimer);
     yearFlashTimer = setTimeout(() => button.classList.remove('qt-year-applied'), 650);
   }
-  function openEditor(button, keyboard = false) {
+  // 手機快滑收鍵盤後，瀏覽器有時只有觸碰事件，沒有 click。以同一指的輕點開啟，
+  // 取消、拖曳與清除按鈕各自處理。保留 click 給滑鼠和輔助操作。
+  function bindQuickPad(field, el, open) {
+    let start = null;
+    field.addEventListener('touchstart', e => {
+      start = el.readOnly && e.touches.length === 1 && !e.target.closest('button') ? e.touches[0] : null;
+    }, {passive:true});
+    const tap = t => t && start && t.identifier === start.identifier &&
+      Math.hypot(t.clientX-start.clientX,t.clientY-start.clientY) <= CALC_TAP_MOVE_PX;
+    field.addEventListener('touchmove', e => {
+      if (e.touches.length !== 1 || !tap(e.touches[0])) start = null;
+    }, {passive:true});
+    field.addEventListener('touchcancel', () => { start = null; }, {passive:true});
+    field.addEventListener('touchend', e => {
+      const valid = !e.touches.length && tap(e.changedTouches[0]);
+      start = null;
+      if (!el.readOnly || e.target.closest('button')) return;
+      if (e.cancelable) e.preventDefault();
+      if (valid) open();
+    }, {passive:false});
+    field.addEventListener('click', e => {
+      if (el.readOnly && !e.target.closest('button')) open();
+    });
+  }
+  function yearPadOpen() {
+    return calcKeyboard.inputEl === input && !!calcKeyboard.backdropEl;
+  }
+  function placeYearPad() {
+    if (!yearPadOpen()) return;
+    const panel = calcKeyboard.backdropEl.querySelector('.calc-sheet-panel');
+    editor.style.setProperty('--year-pad-h', panel.offsetHeight + 'px');
+  }
+  // 年期只寫回對話框的暫存值。仍由原有「套用」檢查範圍、重複、更新表格及儲存。
+  const yearEditor = {
+    display() {
+      error.textContent = '';
+      input.value = calcKeyboard.expr;
+      input.scrollLeft = input.scrollWidth;
+    },
+    commit(raw) {
+      const exact = raw ? calcEvalExprExactSub(raw) : null;
+      input.value = exact && ratIsInt(exact) ? ratToDecStr(exact) : '';
+      if (raw && !input.value) error.textContent = '請輸入 1～50 的整數年期。';
+    },
+    closed() {
+      editor.classList.remove('year-editing');
+      editor.style.removeProperty('--year-pad-h');
+      editor.querySelector('.qt-year-card').scrollTop = 0;
+      if (!editor.hidden) id('quickTableYearTitle').focus({preventScroll:true});
+    }
+  };
+  function openYearPad() {
+    if (!editing || !input.readOnly || calcKeyboard.backdropEl || getTopAppModal() !== editor) return;
+    openCalcKeyboard(input, {localEditor:yearEditor});
+    calcKeyboard.backdropEl.classList.add('amt-pad','year-pad');
+    editor.classList.add('year-editing');
+    placeYearPad();
+  }
+  bindQuickPad(input.parentElement,input,openYearPad);
+  window.addEventListener('resize',placeYearPad);
+  input.addEventListener('keydown',e=>{
+    if (input.readOnly && !e.defaultPrevented && !e.repeat && (e.key==='Enter' || e.key===' ')) {
+      e.preventDefault();openYearPad();
+    }
+  });
+  bindInfoSheetSwipe(editor, () => {
+    const top = getTopAppModal();
+    if (editing && (top === editor || (yearPadOpen() && top === calcKeyboard.backdropEl))) closeEditor();
+  });
+  function openEditor(button, keyboard = false, touch = false) {
     if (!editor.hidden || sheet.hidden) return;
     cancelContact(); clearLens();
     cards.querySelectorAll('.qt-year-applied').forEach(el => el.classList.remove('qt-year-applied'));
     editing = { col:Number(button.dataset.qtCol), group:Number(button.dataset.qtGroup), keyboard };
+    input.readOnly = touch;
+    input.inputMode = touch ? 'none' : 'numeric';
+    editor.classList.toggle('year-touch',touch);
     input.value = String(prefs.years[editing.col]); error.textContent = '';
     editor.hidden = false; beginAppModalOpen(editor, closeEditor); editor.classList.add('show');
-    input.focus({ preventScroll:true }); input.select();
+    if (touch) id('quickTableYearTitle').focus({preventScroll:true});
+    else { input.focus({ preventScroll:true }); input.select(); }
   }
   function closeSheet() {
     if (sheet.hidden || sheet.dataset.modalClosing === '1') return;
@@ -23754,7 +23861,8 @@ function quickTablePayment(rateIndex, years, rounding) {
   });
   // 彈窗打開後，手指仍屬於原表格。阻止放手時合成的 mousedown 奪走輸入焦點。
   sheet.addEventListener('touchend', e => {
-    if (quote && e.cancelable && e.target.closest('.qt-cell')) e.preventDefault();
+    if (e.cancelable && ((quote && e.target.closest('.qt-cell')) ||
+        (editing && e.target.closest('.qt-year')))) e.preventDefault();
   }, {capture:true,passive:false});
   function setCellMark(button, selected) {
     const set = marks[Number(button.dataset.qtGroup)];
@@ -23889,7 +23997,7 @@ function quickTablePayment(rateIndex, years, rounding) {
       if (!quote) return;
       placeAmount();
       amountDialog.querySelector('.amt-card').scrollTop=0;
-      if (!quote.closing) loanInput.focus({preventScroll:true});
+      if (!quote.closing) closeAmountButton.focus({preventScroll:true});
     }
   };
   function openAmountPad() {
@@ -23903,7 +24011,7 @@ function quickTablePayment(rateIndex, years, rounding) {
     placeAmount();
     revealAmountField();
   }
-  loanInput.addEventListener('click',openAmountPad);
+  bindQuickPad(loanInput.parentElement,loanInput,openAmountPad);
   function openAmount(cell, press){
     if (!gestureReady() || quote || !cell.matches('.qt-cell[aria-pressed="true"]')) return;
     cancelContact();
@@ -23959,7 +24067,7 @@ function quickTablePayment(rateIndex, years, rounding) {
   });
   id('amountClear').onclick=()=>{
     if (amountPadOpen()) { calcPress('C');return; }
-    loanInput.value='';updateAmount();loanInput.focus({preventScroll:true});
+    loanInput.value='';updateAmount();(loanInput.readOnly?closeAmountButton:loanInput).focus({preventScroll:true});
   };
   closeAmountButton.onclick=e=>{
     if (quote) quote.keyboardClose=e.detail===0;
@@ -24075,15 +24183,15 @@ function quickTablePayment(rateIndex, years, rounding) {
     if (!isTouch && !yearButton && !marked) return;
     cancelContact(false);
     // 新按表格數字不受舊選區干擾。按下後才產生的新選取仍由 selectionchange 取消手勢。
-    if (cell) clearLocalSelection(sheet);
+    if (cell || yearButton) clearLocalSelection(sheet);
     const control = e.target.closest('button,a,input,textarea,select,[contenteditable]:not([contenteditable="false"])');
     const safeControl = !control || control.matches('.qt-cell,.qt-year,.qt-rate-button');
     const g = contact = { id:e.pointerId, type:e.pointerType || 'mouse', x:e.clientX, y:e.clientY, scrollTop:scroller.scrollTop, windowY:window.scrollY,
-      seq:sequence, priorSelection:!!cell && hasSelection(), started:Date.now(), timer:0, moved:false, rejected:false, axis:'', maxY:0,
+      seq:sequence, priorSelection:!!(cell || yearButton) && hasSelection(), started:Date.now(), timer:0, moved:false, rejected:false, axis:'', maxY:0,
       canSwipe:isTouch && safeControl && e.clientX > 20 && e.clientX < window.innerWidth - 20 };
     if (yearButton) g.timer = setTimeout(() => {
       if (contact !== g || g.moved || g.rejected || !gestureCurrent(g)) return;
-      blockContactClick(g); openEditor(yearButton);
+      blockContactClick(g); openEditor(yearButton, false, isTouch);
     }, 550);
     else if (cell) {
       g.cx = g.x; g.cy = g.y;
@@ -24150,6 +24258,7 @@ function quickTablePayment(rateIndex, years, rounding) {
   document.getElementById('quickTableYearCancel').addEventListener('click', () => closeEditor());
   document.getElementById('quickTableYearForm').addEventListener('submit', e => {
     e.preventDefault(); if (!editing) return;
+    if (yearPadOpen()) closeCalcKeyboard(true);
     const raw = input.value.trim(), year = Number(raw), oldYear = prefs.years[editing.col];
     if (!/^\d+$/.test(raw) || !Number.isInteger(year) || year < 1 || year > 50) { error.textContent = '請輸入 1～50 的整數年期。'; input.focus(); return; }
     if (year !== oldYear && prefs.years.includes(year)) { error.textContent = '這個年期已經在表內，請選擇其他年期。'; input.focus(); return; }
