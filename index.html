@@ -4254,6 +4254,36 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
 .short-amt #amountInput{font-size:18px}
 .short-amt .amt-unit{padding:4px 0}
 .short-amt .amt-total{font-size:22px}
+/* 月付鍵盤仍用共用面板，僅面板本身接收按鍵，卡片仍可左右滑及關閉。 */
+.calc-backdrop.amt-pad{z-index:560;pointer-events:none}
+.amt-pad>.calc-sheet-panel{pointer-events:auto}
+#amountDialog.amt-touch #amountInput{cursor:pointer;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+#amountDialog.amt-touch .amt-field:has(.calc-active){border-color:#f2d18b;box-shadow:0 0 0 2px #f1cd7917}
+#amountDialog.amt-editing{padding-bottom:calc(var(--amt-pad-h) + 8px)}
+@media(max-height:720px){
+  .amt-pad>.calc-sheet-panel{padding:7px 10px calc(7px + env(safe-area-inset-bottom,0px))}
+  .amt-pad .calc-grid{gap:4px}
+  .amt-pad .calc-btn,.amt-pad .calc-btn-done{height:clamp(40px,7.1dvh,49px);min-height:0;padding:0}
+  .amt-pad .calc-btn-done{margin-top:5px}
+}
+@media(max-height:555px) and (orientation:portrait){
+  .amt-pad>.calc-sheet-panel{padding:5px 10px calc(5px + env(safe-area-inset-bottom,0px))}
+  .amt-pad .calc-grid{gap:3px}
+  .amt-pad .calc-btn,.amt-pad .calc-btn-done{height:clamp(36px,7.5dvh,41px)}
+}
+@media(min-width:540px) and (max-height:520px) and (orientation:landscape){
+  .calc-backdrop.amt-pad{left:52%;align-items:center}
+  .amt-pad>.calc-sheet-panel{width:calc(100% - 16px);border-radius:16px;padding:7px 10px}
+  .amt-pad .calc-btn,.amt-pad .calc-btn-done{height:clamp(32px,calc((100dvh - 54px)/6),52px)}
+  #amountDialog.amt-editing{padding-right:48%;padding-bottom:6px}
+}
+#amountDialog.amt-editing.short-amt .amt-total{line-height:1.2}
+#amountDialog.amt-editing.short-amt .amt-top{padding-left:12px}
+#amountDialog.amt-editing.short-amt .amt-terms dd{white-space:nowrap}
+@media(max-width:359px){
+  #amountDialog.amt-editing.short-amt .amt-terms>div{gap:3px}
+  #amountDialog.amt-editing.short-amt .amt-terms dt{font-size:11px}
+}
 .short-amt .amt-top h3{font-size:15px}
 .short-amt .amt-pay{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 6px;clear:both}
 .short-amt .amt-pay header{flex-direction:column;gap:0;font-size:13px}
@@ -7776,7 +7806,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.22C";
+const APP_VERSION = "2026.12.22D";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -12090,6 +12120,7 @@ function calcUpdateDisplay() {
   const input = calcKeyboard.inputEl;
   if (!input) return;
   input.value = calcKeyboardDisplayExpr(calcKeyboard.expr);
+  calcKeyboard.localEditor?.display();
   if (isGeneralWanAmountField(input)) scheduleGeneralMoneyFit();
 }
 
@@ -12291,9 +12322,11 @@ function closeCalcKeyboard(applyValue) {
   clearTimeout(calcKeyboard._closeTimer);
   calcKeyboard._closeTimer = 0;
   const input = calcKeyboard.inputEl;
+  const localEditor = calcKeyboard.localEditor;
   if (applyValue && input) {
     const raw = calcKeyboard.expr || '';
-    calcCommitValue(raw.trim() === '' ? '' : raw);
+    if (localEditor) localEditor.commit(raw);
+    else calcCommitValue(raw.trim() === '' ? '' : raw);
   }
   if (input) {
     input.classList.remove('calc-active');
@@ -12306,6 +12339,7 @@ function closeCalcKeyboard(applyValue) {
   if (calcKeyboard.backdropEl) calcKeyboard.backdropEl.remove();
   calcKeyboard.backdropEl = null;
   calcKeyboard.inputEl = null;
+  calcKeyboard.localEditor = null;
   calcKeyboard.expr = '';
   calcKeyboard.pristine = true;
   calcKeyboard.strictInteger = false;
@@ -12313,6 +12347,7 @@ function closeCalcKeyboard(applyValue) {
   unbindCalcKeyboardViewportScroll();
   detachCalcKeyListener();
   updateCalcNotificationPosition();
+  localEditor?.closed();
 }
 
 function calcKeyFromEvent(e) {
@@ -13352,6 +13387,7 @@ function openCalcKeyboard(inputEl, options) {
   if (ae && ae !== inputEl && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA')) ae.blur();
   calcKeyboard.openSeq++;
   calcKeyboard.inputEl = inputEl;
+  calcKeyboard.localEditor = options.localEditor || null;
   calcKeyboard.tabNavigation = !!options.tabNavigation;
   calcKeyboard.tabPosition = options.tabPosition || null;
   calcKeyboard.exprFull = null;
@@ -23754,6 +23790,13 @@ function quickTablePayment(rateIndex, years, rounding) {
     const raw=loanInput.value.trim();
     const dollars=parseWan(raw);
     id('amountClear').hidden=!loanInput.value;
+    if (amountPadOpen() && /[+*/%-]/.test(raw.slice(1))) {
+      loanInput.setAttribute('aria-invalid','false');
+      id('amountError').textContent='';
+      id('amountPay').hidden=true;
+      id('amountResult').textContent='';
+      return;
+    }
     const invalid=!!raw && (dollars===null || dollars===0n);
     loanInput.setAttribute('aria-invalid',String(invalid));
     id('amountError').textContent=!invalid?'':dollars===0n?'貸款金額須大於 0。':'請輸入有效的萬元金額，最多 12 位整數、4 位小數。';
@@ -23786,8 +23829,15 @@ function quickTablePayment(rateIndex, years, rounding) {
     const top=Math.max(0,y-host.top);
     const bottom=Math.max(0,host.bottom-y-(view?.height||window.innerHeight));
     amountDialog.style.top=top+'px';amountDialog.style.bottom=bottom+'px';
-    amountDialog.classList.toggle('compact',host.height-top-bottom<500);
-    amountDialog.classList.toggle('short-amt',host.height-top-bottom<380);
+    const panel=amountPadOpen() && calcKeyboard.backdropEl.querySelector('.calc-sheet-panel');
+    const pad=panel ? panel.offsetHeight : 0;
+    const side=panel && matchMedia('(min-width:540px) and (max-height:520px) and (orientation:landscape)').matches;
+    amountDialog.classList.toggle('amt-editing',!!panel);
+    if (panel) amountDialog.style.setProperty('--amt-pad-h',pad+'px');
+    else amountDialog.style.removeProperty('--amt-pad-h');
+    const available=host.height-top-bottom-(side?0:pad);
+    amountDialog.classList.toggle('compact',available<500);
+    amountDialog.classList.toggle('short-amt',available<380);
   }
   function queueAmountLayout(){
     if (!quote || amountFrame) return;
@@ -23809,6 +23859,51 @@ function quickTablePayment(rateIndex, years, rounding) {
       if (quote?.openingId != null) e.preventDefault();
     }, true);
   }
+  // 月付金額只在這次速算表內使用。共用按鍵、算式及精度處理，不走主表提交與儲存。
+  function amountPadOpen() {
+    return calcKeyboard.inputEl===loanInput && !!calcKeyboard.backdropEl;
+  }
+  function revealAmountField() {
+    const card=amountDialog.querySelector('.amt-card');
+    const field=loanInput.parentElement.getBoundingClientRect();
+    const header=card.querySelector('.amt-top').getBoundingClientRect();
+    const bottom=card.getBoundingClientRect().bottom-6;
+    if (field.top<header.bottom) card.scrollTop-=header.bottom-field.top+4;
+    else if (field.bottom>bottom) card.scrollTop+=field.bottom-bottom;
+  }
+  const amountEditor={
+    display() {
+      updateAmount();
+      loanInput.scrollLeft=loanInput.scrollWidth;
+    },
+    commit(raw) {
+      const text=raw.trim();
+      const exact=text ? calcEvalExprExactSub(text) : null;
+      const value=exact ? calcExactAtPrecisionText(exact,4,false) : null;
+      const invalid=text && (value===null || parseWan(value)===null);
+      loanInput.value=!text?'':invalid?calcKeyboard.prevValid:value;
+      updateAmount();
+      if (invalid) id('amountError').textContent='算式或金額無效，已還原原值。';
+    },
+    closed() {
+      if (!quote) return;
+      placeAmount();
+      amountDialog.querySelector('.amt-card').scrollTop=0;
+      if (!quote.closing) loanInput.focus({preventScroll:true});
+    }
+  };
+  function openAmountPad() {
+    if (!quote || !loanInput.readOnly || quote.openingId!=null || calcKeyboard.backdropEl || getTopAppModal()!==amountDialog) return;
+    clearLocalSelection(amountDialog);
+    // 滑鼠輸入可含全形字、千分位或萬元單位。觸控接手時沿用同一筆數值。
+    const dollars=parseWan(loanInput.value);
+    if (dollars!==null) loanInput.value=decimal(dollars,4).replaceAll(',','');
+    openCalcKeyboard(loanInput,{localEditor:amountEditor});
+    calcKeyboard.backdropEl.classList.add('amt-pad');
+    placeAmount();
+    revealAmountField();
+  }
+  loanInput.addEventListener('click',openAmountPad);
   function openAmount(cell, press){
     if (!gestureReady() || quote || !cell.matches('.qt-cell[aria-pressed="true"]')) return;
     cancelContact();
@@ -23821,16 +23916,22 @@ function quickTablePayment(rateIndex, years, rounding) {
     id('amountYears').textContent=cell.dataset.qtYear+' 年';
     id('amountBase').textContent=cell.textContent+' 元';
     id('amountRounding').textContent=quote.ceil?'無條件進位到元':'四捨五入到元';
+    // 觸控開窗不要求系統鍵盤。還原滑鼠開窗的輸入方式，支援觸控筆電交替操作。
+    loanInput.readOnly=press.type==='touch';
+    loanInput.inputMode=loanInput.readOnly?'none':'decimal';
     amountDialog.hidden=false;beginAppModalOpen(amountDialog, () => {
       if (quote) quote.keyboardClose=true;
       closeAmount();
     });
     updateAmount();placeAmount();amountDialog.classList.add('show');
     amountDialog.querySelector('.amt-card').scrollTop=0;
-    loanInput.focus({preventScroll:true});loanInput.select();
+    if (loanInput.readOnly) closeAmountButton.focus({preventScroll:true});
+    else { loanInput.focus({preventScroll:true}); loanInput.select(); }
   }
   function closeAmount(restore=true){
     if (!quote) return;
+    quote.closing=true;
+    if (amountPadOpen()) closeCalcKeyboard(true);
     const cell=quote.cell;
     const quoteKeyboardClose=quote.keyboardClose;
     finishAmountHold();
@@ -23851,17 +23952,29 @@ function quickTablePayment(rateIndex, years, rounding) {
   window.addEventListener('resize',queueAmountLayout);
   loanInput.addEventListener('input',updateAmount);
   loanInput.addEventListener('keydown',e=>{
-    if(e.key==='Enter' && !e.isComposing){e.preventDefault();loanInput.blur();}
+    if (e.isComposing || e.repeat || e.defaultPrevented) return;
+    if (loanInput.readOnly && (e.key==='Enter' || e.key===' ')) {
+      e.preventDefault();openAmountPad();
+    } else if(e.key==='Enter'){e.preventDefault();loanInput.blur();}
   });
-  id('amountClear').onclick=()=>{loanInput.value='';updateAmount();loanInput.focus({preventScroll:true});};
+  id('amountClear').onclick=()=>{
+    if (amountPadOpen()) { calcPress('C');return; }
+    loanInput.value='';updateAmount();loanInput.focus({preventScroll:true});
+  };
   closeAmountButton.onclick=e=>{
     if (quote) quote.keyboardClose=e.detail===0;
     closeAmount();
   };
-  amountDialog.addEventListener('click',e=>{if(e.target===amountDialog) closeAmount();});
-  // 套用既有左右滑門檻。只有月付視窗在最上層時才收起，輸入框內保留文字操作。
+  amountDialog.addEventListener('click',e=>{
+    if (e.target===amountDialog) {
+      if (amountPadOpen()) closeCalcKeyboard(true);
+      else closeAmount();
+    }
+  });
+  // 從卡片側滑可直接關閉整張試算卡。從按鍵區滑動則由共用鍵盤自行收起。
   bindInfoSheetSwipe(amountDialog, () => {
-    if (quote && getTopAppModal() === amountDialog) closeAmount();
+    const top=getTopAppModal();
+    if (quote && (top===amountDialog || (amountPadOpen() && top===calcKeyboard.backdropEl))) closeAmount();
   });
   function clearLens() {
     if (!tracking) return;
