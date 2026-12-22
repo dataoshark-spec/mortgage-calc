@@ -4182,11 +4182,6 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
 #quickTableSheet .qt-cell{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #quickTableSheet .qt-cell.qt-pointer-return:focus-visible{outline:none}
 #quickTableSheet[data-tracking="moving"] .qt-cell[aria-pressed=true]::before{opacity:.64}
-/* 只有手指放開後的十字會淡出，金框、手動表頭和桌面 hover 不套動畫。 */
-@media (prefers-reduced-motion:no-preference){
-  #quickTableSheet.qt-touch-input.qt-lens-fade .qt-table :is(th,td){transition:background-color 150ms ease-out,color 150ms ease-out}
-  #quickTableSheet.qt-touch-input.qt-lens-fade .qt-table :is(.qt-year,.qt-cell:not([aria-pressed=true])){transition:color 150ms ease-out}
-}
 #amountDialog [hidden]{display:none!important}
 /* 原手指仍按著金框時，避免瀏覽器改為選取剛浮出的文字。 */
 #amountDialog.amt-opening,#amountDialog.amt-opening *,#amountDialog.amt-touch #amountSuffix{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -7838,7 +7833,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.22G";
+const APP_VERSION = "2026.12.22H";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -23578,7 +23573,7 @@ function quickTablePayment(rateIndex, years, rounding) {
   const touchPointers = new Set();
   const blockedPointers = new Map(), blockedFallbackTypes = new Set();
   let lastFocus = null, editing = null, contact = null, sequence = 0, previousOverflow = null;
-  let tracking = null, edgeFrame = 0, lensTimer = 0;
+  let tracking = null, edgeFrame = 0;
   let touchInput = matchMedia('(hover: none) and (pointer: coarse)').matches;
   let lastPointerType = touchInput ? 'touch' : 'mouse';
   sheet.classList.toggle('qt-touch-input', touchInput);
@@ -24091,34 +24086,15 @@ function quickTablePayment(rateIndex, years, rounding) {
     const top=getTopAppModal();
     if (quote && (top===amountDialog || (amountPadOpen() && top===calcKeyboard.backdropEl))) closeAmount();
   });
-  function clearLens(fade = false) {
-    if (!tracking && !lensTimer) return;
-    clearTimeout(lensTimer);
-    lensTimer = 0;
-    sheet.classList.toggle('qt-lens-fade', fade);
-    if (fade) {
-      // 畫面由 CSS 回到原本交錯底色。只清掉動畫樣式，不再重設任何表頭或金框。
-      lensTimer = setTimeout(() => {
-        sheet.classList.remove('qt-lens-fade');
-        lensTimer = 0;
-      }, 200);
-    }
+  function clearLens() {
     if (!tracking) return;
     tracking = null; delete sheet.dataset.tracking;
     syncAxes();
   }
-  function follow(el, locked=false) {
-    if (!el) return;
-    if (tracking?.el === el && tracking.locked === locked) return;
-    tracking = {el, locked, rate:Number(el.dataset.qtRate), year:Number(el.dataset.qtYear)};
-    sheet.dataset.tracking = locked ? 'locked' : 'moving';
-    // 移動中只預覽十字。固定後加入金框，重疊既有標記時仍保留。
-    if (locked) {
-      clearAxes(Number(el.dataset.qtGroup));
-      setCellMark(el,true);
-      status.textContent = el.getAttribute('aria-label').split('，點選')[0] + '，已標記，再點一次取消標記';
-      lensTimer = setTimeout(() => clearLens(true), 300);
-    }
+  function follow(el) {
+    if (!el || tracking?.el === el) return;
+    tracking = {el, rate:Number(el.dataset.qtRate), year:Number(el.dataset.qtYear)};
+    sheet.dataset.tracking = 'moving';
     syncAxes();
   }
   function hit(x,y) {
@@ -24233,7 +24209,11 @@ function quickTablePayment(rateIndex, years, rounding) {
       const target = hit(e.clientX,e.clientY);
       if (!target || touchPointers.size || !gestureReady()) { cancelContact(); return; }
       endFrame(); contact=null;
-      follow(target,true);
+      // 放手時直接標記落點並結束預覽，不讓十字停在金框上。
+      clearAxes(Number(target.dataset.qtGroup));
+      setCellMark(target,true);
+      clearLens();
+      status.textContent = target.getAttribute('aria-label').split('，點選')[0] + '，已標記，再點一次取消標記';
       return;
     }
     moveContact(g, e); clearTimeout(g.timer); contact = null;
