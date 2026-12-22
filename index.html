@@ -4215,10 +4215,9 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
 #amountError{text-align:center;font-size:13px;color:#ffc5a7;margin-top:6px}
 #amountError:empty{display:none}
 .amt-pay{margin-top:17px;border-top:1px solid #3f586a;padding-top:13px}
-.amt-pay header{display:flex;align-items:center;justify-content:center;gap:9px;font-size:14px}
-#amountRounding{color:#b0c6d5;font-size:12px;line-height:1.1;padding-left:9px;border-left:1px solid #51697b}
-#amountDialog:not(.short-amt) #amountRounding{position:relative;top:.25px}
-#amountDialog.amt-touch:not(.short-amt) #amountRounding{top:.5px}
+.amt-pay header{display:flex;align-items:center;justify-content:center;gap:9px;font-size:14px;line-height:21px}
+#amountRounding{display:flex;align-items:center;gap:9px;color:#b0c6d5}
+#amountDialog:not(.short-amt) #amountRounding::before{content:"";flex:none;width:1px;height:13px;background:#51697b}
 .amt-total{text-align:center;font-weight:600;font-size:30px;line-height:1.4;color:#ffdb92;margin-top:2px;overflow-wrap:anywhere}
 .amt-total small{font-size:16px;font-weight:500}
 .amt-pay .amt-total.long-sum{font-size:clamp(16px,5.8vw,21px);white-space:nowrap}
@@ -4314,8 +4313,9 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
 }
 .short-amt .amt-top h3{font-size:15px}
 .short-amt .amt-pay{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px 6px;clear:both}
-.short-amt .amt-pay header{flex-direction:column;gap:0;font-size:13px}
-.short-amt #amountRounding{padding:0;border:0}
+/* 極短視窗仍保留原本兩行共 32.7px 的空間，避免推動輸入與算式。 */
+.short-amt:not(.amt-editing) .amt-pay header{display:grid;grid-template-rows:repeat(2,16.35px);justify-items:center;gap:0}
+.short-amt.amt-editing .amt-pay header{font-size:13px;line-height:1.5}
 .short-amt .amt-pay #amountMath{width:100%;margin-top:2px}
 @media(max-width:360px){
   .amt-unit{margin-inline:6px;gap:4px}
@@ -7835,7 +7835,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.22J";
+const APP_VERSION = "2026.12.22K";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
