@@ -1894,12 +1894,12 @@ if ("serviceWorker" in navigator) {
       font-size: 0.85em;
       font-weight: 500;
     }
-    .summary-item.summary-amount-toggle {
+    .summary-item.summary-amount-toggle, #ytResTotalItem {
       cursor: pointer;
       transition: background 0.15s ease;
       -webkit-tap-highlight-color: transparent;
     }
-    .summary-item.summary-amount-toggle:hover {
+    .summary-item.summary-amount-toggle:hover, #ytResTotalItem:hover {
       background: #ececec;
     }
     .summary-item.summary-amount-toggle .value {
@@ -2804,9 +2804,11 @@ if ("serviceWorker" in navigator) {
       cursor: pointer;
       transition: background 0.15s, border-color 0.15s, transform 0.1s;
     }
-    .export-btn:hover:not(:disabled) {
-      background: var(--teal-light);
-      border-color: var(--teal);
+    @media (hover: hover) and (pointer: fine) {
+      .export-btn:hover:not(:disabled) {
+        background: var(--teal-light);
+        border-color: var(--teal);
+      }
     }
     .export-btn:active:not(:disabled) { transform: scale(0.98); }
     .export-btn:disabled {
@@ -4008,6 +4010,7 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
 #appAlert .app-alert-icon{width:34px;height:34px;flex-shrink:0}
 #appAlert .app-alert-icon svg{width:22px;height:22px}
 /* 純未填欄位沿用 21F 外觀；垂直位置以可見視窗置中，不預留鍵盤高度。 */
+html.loan-missing-open{overflow-y:hidden}
 #appAlert.app-alert-warning.app-alert-missing-only .app-alert-card{top:var(--loan-missing-center-y,50%);bottom:auto;transform:translate(-50%,-50%);max-height:var(--loan-missing-max-height,calc(100dvh - 24px));width:320px;padding:24px 22px 18px;gap:14px;background:#fff;border:1.5px solid rgba(201,146,42,.32);color:var(--text);border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.14),0 0 0 1px rgba(201,146,42,.06)}
 #appAlert.app-alert-warning.app-alert-missing-only :is(.app-alert-text,.am-lead){color:var(--text)}
 #appAlert.app-alert-warning.app-alert-missing-only .app-alert-icon{width:54px;height:54px;margin-bottom:0;border:1.5px solid rgba(201,146,42,.34);background:rgba(201,146,42,.1);color:var(--teal)}
@@ -4887,7 +4890,7 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
       </div>
 
       <div class="summary-grid">
-        <div class="summary-item">
+        <div class="summary-item" id="ytResTotalItem" role="button" tabindex="0" title="點擊切換元／萬">
           <div class="yt-total-split" id="ytTotalSplit" hidden>
             <span class="ts-lab ts-lab-a">青安貸款</span>
             <span class="ts-lab ts-lab-b">一般貸款</span>
@@ -7856,7 +7859,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.23A";
+const APP_VERSION = "2026.12.23B";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -9879,6 +9882,7 @@ function closeAppAlert(confirmed = false) {
   backdrop.classList.remove('app-alert-method-info');
   backdrop.classList.remove('app-alert-bd-budget');
   backdrop.classList.remove('app-alert-missing-only');
+  document.documentElement.classList.remove('loan-missing-open');
   backdrop.classList.remove('app-alert-temporary');
   delete backdrop.dataset.requireConfirmation;
   loanNotifications.updatePosition();
@@ -9970,6 +9974,7 @@ function showAppAlert(message, onClose, opts) {
   const missingOnly = !!opts.html && opts.kind !== 'info' && !opts.requireConfirmation
     && !!textEl.querySelector('.app-alert-missing[data-missing-only="true"]');
   backdrop.classList.toggle('app-alert-missing-only', missingOnly);
+  document.documentElement.classList.toggle('loan-missing-open', missingOnly);
   if (confirmButton) confirmButton.textContent = opts.confirmLabel || (missingOnly ? '點擊確認' : '我知道了');
   appAlertOnClose = !missingOnly && typeof onClose === 'function' ? onClose : null;
   appAlertMissingConfirm = missingOnly && typeof opts.onMissingConfirm === 'function' ? opts.onMissingConfirm : null;
@@ -21238,6 +21243,46 @@ window.addEventListener('resize', () => {
       ? '貸款總額（一般貸款）' : '貸款總額';
   }
 
+  // 青安顯示單位獨立保存，避免更動已安裝版本嚴格核對的共用設定欄位。
+  const ytTotalKey = 'mortgage-youth-total-unit-v1';
+  const ytTotalItem = Y('#ytResTotalItem');
+  let ytTotalInWan = false;
+  try {
+    if (!appStorage.temporary) ytTotalInWan = localStorage.getItem(ytTotalKey) === 'wan';
+  } catch (_) {}
+
+  function renderYouthTotal(d) {
+    // 一律從本次試算的整元本金格式化，拆分算式與總額使用相同單位。
+    const format = ytTotalInWan ? fmtWan : yuan;
+    const split = d.youthYuan > 0 && d.genYuan > 0;
+    Y('#ytTotalSplit').hidden = !split;
+    if (split) {
+      Y('#ytTsYouth').textContent = format(d.youthYuan);
+      Y('#ytTsGen').textContent = format(d.genYuan);
+    }
+    const label = youthLoanTotalLabel(d);
+    const value = format(d.totalYuan) + (ytTotalInWan ? ' 萬元' : ' 元');
+    Y('#ytResTotalLabel').textContent = label;
+    Y('#ytResTotal').textContent = value;
+    ytTotalItem.setAttribute('aria-label', label + '，' + value + '，點擊切換元或萬元顯示');
+  }
+
+  function toggleYouthTotal() {
+    if (!last || ytStale || !youthGeneralLoanIncluded() || !Y('#ytResults').classList.contains('show')) return;
+    ytTotalInWan = !ytTotalInWan;
+    renderYouthTotal(last);
+    try {
+      if (!appStorage.temporary) localStorage.setItem(ytTotalKey, ytTotalInWan ? 'wan' : 'yuan');
+    } catch (_) {}
+  }
+  ytTotalItem.addEventListener('click', toggleYouthTotal);
+  ytTotalItem.addEventListener('keydown', event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      if (!event.repeat) toggleYouthTotal();
+    }
+  });
+
   function youthConditionRatePeriod(row) {
     return `第 ${pad3(row.from)}～${pad3(row.to)} 個月`;
   }
@@ -21361,22 +21406,7 @@ window.addEventListener('resize', () => {
       <div class="yt-split-amt"><div class="yt-split-v">${wanTxt(p.v)} 萬</div><div class="yt-split-p">佔 ${pct(p.v).toFixed(1)}%</div></div>
     </div>`).join('');
 
-    // 貸款總額：兩筆並存時，上方顯示「青安 ＋ 一般 ＝」的組成算式
-    // 顯示、排程與分享均讀同一份正式整元本金，不再從萬元浮點數回推。
-    const totalYuan = d.totalYuan;
-    const youthYuan = d.youthYuan;
-    const genYuan = d.genYuan;
-    const splitBox = Y('#ytTotalSplit');
-    const showSplit = youthYuan > 0 && genYuan > 0;
-    if (splitBox) {
-      splitBox.hidden = !showSplit;
-      if (showSplit) {
-        Y('#ytTsYouth').textContent = yuan(youthYuan);
-        Y('#ytTsGen').textContent = yuan(genYuan);
-      }
-    }
-    Y('#ytResTotalLabel').textContent = youthLoanTotalLabel(d);
-    Y('#ytResTotal').textContent = yuan(totalYuan) + ' 元';
+    renderYouthTotal(d);
     Y('#ytResTerm').innerHTML = d.graceY === 0
       ? `${d.term} 年<span class="term-grace-note">（無寬限期）</span>`
       : `${d.term} 年<span class="term-grace-note">（寬限期 ${d.graceY} 年）</span>`;
@@ -23234,9 +23264,10 @@ window.addEventListener('resize', () => {
     if (include) {
     L.push('');
     L.push('【貸款組成】');
-    L.push(youthLoanTotalLabel(d) + '：' + money(d.totalYuan) + ' 元');
-    if (d.youthWan > 0) L.push('　新青安部位：' + money(d.youthYuan) + ' 元');
-    if (d.genWan > 0) L.push('　一般貸款部位：' + money(d.genYuan) + ' 元');
+    const portion = n => ytTotalInWan ? fmtWan(n) + ' 萬元' : money(n) + ' 元';
+    L.push(youthLoanTotalLabel(d) + '：' + portion(d.totalYuan));
+    if (d.youthWan > 0) L.push('　新青安部位：' + portion(d.youthYuan));
+    if (d.genWan > 0) L.push('　一般貸款部位：' + portion(d.genYuan));
     L.push('自備款：' + money(d.downYuan) + ' 元');
     L.push('');
     const scope = Y('#ytPeriodDots .pmode')?.textContent || (d.youthWan > 0 ? '青安貸款' : '一般貸款');
@@ -24206,9 +24237,10 @@ function quickTablePayment(rateIndex, years, rounding) {
     follow(hit(g.cx,g.cy));
     if (g.dragged && !edgeFrame) edgeFrame=requestAnimationFrame(edgeStep);
   }
-  // 未長按時保留原生捲動；已啟動十字後才攔截手指拖曳。
+  // 橫滑交給表格後避免瀏覽器啟動慣性手勢，否則滑關後的第一次輕點可能收不到 click。
   sheet.addEventListener('touchmove', e => {
-    if (quote || contact?.lens) {
+    const horizontal = contact?.canSwipe && contact.axis === 'horizontal' && !contact.rejected;
+    if (quote || contact?.lens || horizontal) {
       if (e.touches.length !== 1) { cancelContact(); return; }
       if (e.cancelable) e.preventDefault();
     }
@@ -24226,9 +24258,10 @@ function quickTablePayment(rateIndex, years, rounding) {
     if (!gestureCurrent(g)) { g.rejected = true; clearTimeout(g.timer); return; }
     if (!g.axis && !g.rejected) {
       if (dx >= 12 && dx >= dy * 1.8) g.axis = 'horizontal';
-      else if (dy >= 8) g.rejected = true;
+      // 起手略斜時等方向明確，真正縱滑仍由瀏覽器捲動。
+      else if (dy >= 16 && dy >= dx) g.rejected = true;
     }
-    if (g.maxY > 40) g.rejected = true;
+    if (g.maxY > 40 && dx < g.maxY * 1.8) g.rejected = true;
   }
   document.addEventListener('pointerdown', e => {
     // 其他視窗可能攔下自己的 pointerup。速算表未在操作時，不記錄外部觸點，
@@ -24313,8 +24346,13 @@ function quickTablePayment(rateIndex, years, rounding) {
     if (knownPointer ? !blockedPointers.has(e.pointerId) : !blockedFallbackTypes.has(type)) return;
     e.preventDefault(); e.stopImmediatePropagation();
   }, true);
-  scroller.addEventListener('scroll', () => { if (!contact?.lens) cancelContact(); }, { passive:true });
-  window.addEventListener('scroll', () => cancelContact(), { passive:true });
+  // 開表歸零或十字沿邊捲動的通知可能晚到，只因本次按下後的位置改變取消。
+  scroller.addEventListener('scroll', () => {
+    if (contact && !contact.lens && Math.abs(scroller.scrollTop - contact.scrollTop) > 2) cancelContact();
+  }, { passive:true });
+  window.addEventListener('scroll', () => {
+    if (contact && Math.abs(window.scrollY - contact.windowY) > 2) cancelContact();
+  }, { passive:true });
   window.addEventListener('blur', () => { cancelContact(); finishAmountHold(); touchPointers.clear(); });
   window.addEventListener('resize', () => cancelContact());
   document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelContact(); finishAmountHold(); touchPointers.clear(); } });
