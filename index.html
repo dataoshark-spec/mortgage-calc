@@ -469,9 +469,11 @@ if ("serviceWorker" in navigator) {
       font-size: 13px;
       letter-spacing: 0.5px;
     }
-    .app-hero .clear-btn:hover {
-      background: rgba(0, 0, 0, 0.32);
-      border-color: rgba(255, 213, 138, 0.65);
+    @media (hover: hover) and (pointer: fine) {
+      .app-hero .clear-btn:hover {
+        background: rgba(0, 0, 0, 0.32);
+        border-color: rgba(255, 213, 138, 0.65);
+      }
     }
     .app-hero .clear-btn:active {
       background: rgba(0, 0, 0, 0.42);
@@ -486,9 +488,11 @@ if ("serviceWorker" in navigator) {
       border-radius: 9px;
       padding: 9px 14px;
     }
-    .app-hero .restore-btn:hover {
-      background: rgba(255, 255, 255, 0.12);
-      border-color: rgba(255, 255, 255, 0.6);
+    @media (hover: hover) and (pointer: fine) {
+      .app-hero .restore-btn:hover {
+        background: rgba(255, 255, 255, 0.12);
+        border-color: rgba(255, 255, 255, 0.6);
+      }
     }
     /* 快捷查詢：放在 hero 下緣原本留白的那條帶狀區，位於「清空數值」正下方。
        不與清空數值同列，出現「恢復數值」時位置才不會被推著跑；也不佔額外高度。
@@ -841,7 +845,9 @@ if ("serviceWorker" in navigator) {
       letter-spacing: 0.5px;
       white-space: nowrap;
     }
-    .clear-btn:hover { background: var(--teal-dark); }
+    @media (hover: hover) and (pointer: fine) {
+      .clear-btn:hover { background: var(--teal-dark); }
+    }
     .clear-btn:active { transform: scale(0.97); }
     .restore-btn {
       background: transparent;
@@ -857,7 +863,9 @@ if ("serviceWorker" in navigator) {
       letter-spacing: 0.5px;
       white-space: nowrap;
     }
-    .restore-btn:hover { background: var(--teal-light); border-color: var(--teal-dark); }
+    @media (hover: hover) and (pointer: fine) {
+      .restore-btn:hover { background: var(--teal-light); border-color: var(--teal-dark); }
+    }
     .restore-btn:active { transform: scale(0.97); }
     .toast {
       position: fixed;
@@ -1006,10 +1014,14 @@ if ("serviceWorker" in navigator) {
     .install-bar .ib-txt{flex:1;min-width:0;font-size:.85rem;line-height:1.4;color:var(--text);font-weight:500;}
     .install-bar .ib-install{flex:none;font-family:inherit;font-weight:700;font-size:.9rem;cursor:pointer;
       background:var(--teal);color:#fff;border:none;border-radius:10px;padding:10px 17px;transition:filter .15s ease;}
-    .install-bar .ib-install:hover{filter:brightness(1.08);}
+    @media (hover: hover) and (pointer: fine) {
+      .install-bar .ib-install:hover{filter:brightness(1.08);}
+    }
     .install-bar .ib-close{flex:none;width:30px;height:30px;border:none;background:none;color:var(--muted);
       font-size:.95rem;cursor:pointer;border-radius:8px;display:grid;place-items:center;transition:background .15s ease;}
-    .install-bar .ib-close:hover{background:var(--input-bg);}
+    @media (hover: hover) and (pointer: fine) {
+      .install-bar .ib-close:hover{background:var(--input-bg);}
+    }
     .app-alert {
       position: fixed;
       inset: 0;
@@ -1157,7 +1169,9 @@ if ("serviceWorker" in navigator) {
       cursor: pointer;
       transition: background 0.15s ease, transform 0.1s ease;
     }
-    .app-alert-btn:hover { background: var(--teal-dark); }
+    @media (hover: hover) and (pointer: fine) {
+      .app-alert-btn:hover { background: var(--teal-dark); }
+    }
     .app-alert-btn:active { transform: scale(0.98); }
 /* 圖片完成清單：全套製作完成後才提供下載／分享。 */
 .export-image-progress { position: fixed; z-index: 610; bottom: max(12px, env(safe-area-inset-bottom)); left: 12px; right: 12px; width: calc(100% - 24px); max-width: 420px; margin: 0 auto; display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: #fff; border: 1px solid #d7dee3; box-shadow: 0 4px 24px rgba(0,0,0,.16); border-radius: 12px; color: #444; font-size: 15px; line-height: 1.5; }
@@ -1506,7 +1520,9 @@ if ("serviceWorker" in navigator) {
       flex-shrink: 0;
       transition: background 0.15s, color 0.15s;
     }
-    .qp:hover { background: #e5e5e5; }
+    @media (hover: hover) and (pointer: fine) {
+      .qp:hover { background: #e5e5e5; }
+    }
     .qp.active {
       background: var(--teal);
       color: #fff;
@@ -1543,7 +1559,9 @@ if ("serviceWorker" in navigator) {
       align-items: center;
       justify-content: center;
     }
-    .choice-btn:hover { background: #e5e5e5; }
+    @media (hover: hover) and (pointer: fine) {
+      .choice-btn:hover { background: #e5e5e5; }
+    }
     .choice-btn.active {
       background: var(--teal);
       color: #fff;
@@ -1659,12 +1677,14 @@ if ("serviceWorker" in navigator) {
       transition: transform 0.2s ease, box-shadow 0.2s ease, color 0.2s ease,
         border-color 0.2s ease, background 0.2s ease;
     }
-    .rate-row-line .btn-remove:hover {
-      color: #e57373;
-      background: #fff;
-      border-color: #ef9a9a;
-      box-shadow: 0 6px 16px rgba(229, 115, 115, 0.22);
-      transform: translateY(-3px);
+    @media (hover: hover) and (pointer: fine) {
+      .rate-row-line .btn-remove:hover {
+        color: #e57373;
+        background: #fff;
+        border-color: #ef9a9a;
+        box-shadow: 0 6px 16px rgba(229, 115, 115, 0.22);
+        transform: translateY(-3px);
+      }
     }
     .rate-row-line .btn-remove:active {
       transform: translateY(-1px);
@@ -1706,16 +1726,20 @@ if ("serviceWorker" in navigator) {
       cursor: pointer;
       transition: background 0.15s ease, box-shadow 0.15s ease;
     }
-    .btn-calc:hover { background: var(--teal-dark); }
+    @media (hover: hover) and (pointer: fine) {
+      .btn-calc:hover { background: var(--teal-dark); }
+    }
     .btn-calc.btn-calc-done {
       background: #fff;
       color: var(--text);
       border: 1.5px solid #e0e0e0;
     }
-    .btn-calc.btn-calc-done:hover {
-      background: #fafafa;
-      color: var(--text);
-      border-color: #d0d0d0;
+    @media (hover: hover) and (pointer: fine) {
+      .btn-calc.btn-calc-done:hover {
+        background: #fafafa;
+        color: var(--text);
+        border-color: #d0d0d0;
+      }
     }
     /* 「尚未計算」只在首次、清空後，或必填欄位被清空時出現；
        其餘情況一律自動重算，所以不需要任何閃爍提示。 */
@@ -1749,7 +1773,9 @@ if ("serviceWorker" in navigator) {
       appearance: none;
       box-shadow: none;
     }
-    .conditions-head:hover { background: #f3f3f3; }
+    @media (hover: hover) and (pointer: fine) {
+      .conditions-head:hover { background: #f3f3f3; }
+    }
     .conditions-head h3 {
       font-size: 0.95rem;
       font-weight: 600;
@@ -1899,8 +1925,10 @@ if ("serviceWorker" in navigator) {
       transition: background 0.15s ease;
       -webkit-tap-highlight-color: transparent;
     }
-    .summary-item.summary-amount-toggle:hover, #ytResTotalItem:hover {
-      background: #ececec;
+    @media (hover: hover) and (pointer: fine) {
+      .summary-item.summary-amount-toggle:hover, #ytResTotalItem:hover {
+        background: #ececec;
+      }
     }
     .summary-item.summary-amount-toggle .value {
       user-select: none;
@@ -2061,13 +2089,17 @@ if ("serviceWorker" in navigator) {
       background: #fff;
       color: var(--muted);
     }
-    .yt-set-ghost:hover { background: #f3f3f3; }
+    @media (hover: hover) and (pointer: fine) {
+      .yt-set-ghost:hover { background: #f3f3f3; }
+    }
     .yt-set-main {
       border: 0;
       background: var(--teal);
       color: #fff;
     }
-    .yt-set-main:hover { filter: brightness(1.06); }
+    @media (hover: hover) and (pointer: fine) {
+      .yt-set-main:hover { filter: brightness(1.06); }
+    }
     /* 計算鍵盤高約 362px。螢幕夠高時卡片完整保留，鍵盤直接疊在下方即可；
        只有矮螢幕放不下時，才縮成標題＋欄位並貼齊上緣，避免輸入框被鍵盤蓋住。
        關閉鍵盤即自動還原，不需要額外的 JS 狀態。 */
@@ -2392,9 +2424,11 @@ if ("serviceWorker" in navigator) {
       height: 18px;
       display: block;
     }
-    .apr-info-btn:hover {
-      color: var(--teal-dark);
-      background: rgba(201, 146, 42, 0.1);
+    @media (hover: hover) and (pointer: fine) {
+      .apr-info-btn:hover {
+        color: var(--teal-dark);
+        background: rgba(201, 146, 42, 0.1);
+      }
     }
     .apr-info-btn:active {
       transform: scale(0.94);
@@ -2750,8 +2784,12 @@ if ("serviceWorker" in navigator) {
     }
     .year-body tbody tr:nth-child(even) td { background: #fafcfc; }
     .year-body tbody tr:nth-child(even) td.col-period { background: #e8f3f1; }
-    .year-body tbody tr:hover td { background: #f0faf8; }
-    .year-body tbody tr:hover td.col-period { background: #e3f2ef; }
+    @media (hover: hover) and (pointer: fine) {
+      .year-body tbody tr:hover td { background: #f0faf8; }
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .year-body tbody tr:hover td.col-period { background: #e3f2ef; }
+    }
     .year-body tbody tr:last-child td { border-bottom: none; }
     .note {
       font-size: 0.7rem;
@@ -3223,7 +3261,9 @@ if ("serviceWorker" in navigator) {
     }
     .yt-opt b { font-size: 13.5px; font-weight: 600; letter-spacing: .01em; }
     .yt-opt small { font-size: 11px; font-weight: 500; opacity: .68; }
-    .yt-opt:hover { background: #e6e6e6; }
+    @media (hover: hover) and (pointer: fine) {
+      .yt-opt:hover { background: #e6e6e6; }
+    }
     .yt-opt.active { background: var(--teal); color: #fff; border-color: var(--teal); }
     .yt-opt.active small { opacity: .88; }
     .yt-opt.active:hover { background: var(--teal); }
@@ -3433,7 +3473,10 @@ if ("serviceWorker" in navigator) {
       transition: opacity 0.15s ease, background 0.15s ease;
     }
     .gl-clear-btn svg { width: 17px; height: 17px; }
-    .gl-clear-btn:hover, .gl-clear-btn:focus-visible { opacity: 0.9; background: rgba(0, 0, 0, 0.05); }
+    .gl-clear-btn:focus-visible { opacity: 0.9; background: rgba(0, 0, 0, 0.05); }
+    @media (hover: hover) and (pointer: fine) {
+      .gl-clear-btn:hover { opacity: 0.9; background: rgba(0, 0, 0, 0.05); }
+    }
     /* 隱藏時保留位置：用 display:none 會讓整列重排，點下去畫面會抖一下 */
     .gl-clear-btn[hidden] { display: inline-flex; visibility: hidden; pointer-events: none; }
     .gl-set-2 .field label {
@@ -4010,13 +4053,17 @@ body:has(#appAlert.show) .export-image-progress{visibility:hidden;pointer-events
 #appAlert .app-alert-icon{width:34px;height:34px;flex-shrink:0}
 #appAlert .app-alert-icon svg{width:22px;height:22px}
 /* 純未填欄位沿用 21F 外觀；垂直位置以可見視窗置中，不預留鍵盤高度。 */
-html.loan-missing-open{overflow-y:hidden}
+html.loan-modal-open{overflow:hidden}
+/* 由根節點接手水平裁切，避免桌面放大時 body 成為釘選列的捲動容器。 */
+html.loan-modal-open body.is-app-scaled{overflow-x:visible}
 #appAlert.app-alert-warning.app-alert-missing-only .app-alert-card{top:var(--loan-missing-center-y,50%);bottom:auto;transform:translate(-50%,-50%);max-height:var(--loan-missing-max-height,calc(100dvh - 24px));width:320px;padding:24px 22px 18px;gap:14px;background:#fff;border:1.5px solid rgba(201,146,42,.32);color:var(--text);border-radius:18px;box-shadow:0 18px 50px rgba(0,0,0,.14),0 0 0 1px rgba(201,146,42,.06)}
 #appAlert.app-alert-warning.app-alert-missing-only :is(.app-alert-text,.am-lead){color:var(--text)}
 #appAlert.app-alert-warning.app-alert-missing-only .app-alert-icon{width:54px;height:54px;margin-bottom:0;border:1.5px solid rgba(201,146,42,.34);background:rgba(201,146,42,.1);color:var(--teal)}
 #appAlert.app-alert-warning.app-alert-missing-only .app-alert-icon svg{width:26px;height:26px;color:inherit}
 #appAlert.app-alert-warning.app-alert-missing-only .app-alert-btn{border:0;background:var(--teal);color:#fff;font-size:.95rem;font-weight:600;padding:12px 0;border-radius:12px}
-#appAlert.app-alert-warning.app-alert-missing-only .app-alert-btn:hover{background:var(--teal-dark)}
+@media (hover: hover) and (pointer: fine) {
+  #appAlert.app-alert-warning.app-alert-missing-only .app-alert-btn:hover{background:var(--teal-dark)}
+}
 #appAlert.app-alert-warning.app-alert-missing-only .am-lead{font-size:.92rem;font-weight:600;line-height:1.5;letter-spacing:.02em}
 #appAlert.app-alert-warning.app-alert-missing-only .am-lead b{color:#d0342f}
 #appAlert.app-alert-warning.app-alert-missing-only .am-chips{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px;margin-top:13px;padding:0;background:transparent;border-radius:0}
@@ -7859,7 +7906,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.23B";
+const APP_VERSION = "2026.12.23C";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -9796,10 +9843,18 @@ function appModalMutationChangesState(record) {
 
 function syncInactiveAppModals(records) {
   if (records && !records.some(appModalMutationChangesState)) return;
+  // 依整疊視窗判斷，收起設定鍵盤或上層提示時，仍須鎖住主頁。
+  // 單開主表單鍵盤可換欄捲動；速算表沿用自己的 body 捲動鎖。
+  let dialogOpen = false, quickTableOpen = false;
   document.querySelectorAll(APP_MODAL_SELECTOR).forEach(el => {
     const inactive = !appModalIsOpen(el);
     if (el.inert !== inactive) el.inert = inactive;
+    if (!inactive && !el.hasAttribute('data-calc-backdrop')) {
+      if (el.id === 'quickTableSheet') quickTableOpen = true;
+      else dialogOpen = true;
+    }
   });
+  document.documentElement.classList.toggle('loan-modal-open', dialogOpen && !quickTableOpen);
 }
 
 document.addEventListener('pointerdown', e => { appModalPointerTarget = e.target; }, true);
@@ -9882,7 +9937,6 @@ function closeAppAlert(confirmed = false) {
   backdrop.classList.remove('app-alert-method-info');
   backdrop.classList.remove('app-alert-bd-budget');
   backdrop.classList.remove('app-alert-missing-only');
-  document.documentElement.classList.remove('loan-missing-open');
   backdrop.classList.remove('app-alert-temporary');
   delete backdrop.dataset.requireConfirmation;
   loanNotifications.updatePosition();
@@ -9974,7 +10028,6 @@ function showAppAlert(message, onClose, opts) {
   const missingOnly = !!opts.html && opts.kind !== 'info' && !opts.requireConfirmation
     && !!textEl.querySelector('.app-alert-missing[data-missing-only="true"]');
   backdrop.classList.toggle('app-alert-missing-only', missingOnly);
-  document.documentElement.classList.toggle('loan-missing-open', missingOnly);
   if (confirmButton) confirmButton.textContent = opts.confirmLabel || (missingOnly ? '點擊確認' : '我知道了');
   appAlertOnClose = !missingOnly && typeof onClose === 'function' ? onClose : null;
   appAlertMissingConfirm = missingOnly && typeof opts.onMissingConfirm === 'function' ? opts.onMissingConfirm : null;
@@ -12748,13 +12801,10 @@ function bindCalcKeyboardSwipeDismiss(backdrop) {
     const dy = e.clientY - ptr.y0;
     if (!ptr.moved && (Math.abs(dx) > MOVE_TH || Math.abs(dy) > MOVE_TH)) ptr.moved = true;
   });
-  // 速算表鍵盤的拖移由這裡處理，避免瀏覽器把下一次輕點當成中止慣性捲動。
-  // 保留輕點、手指微晃及多指手勢的預設處理。
-  if (calcKeyboard.localEditor) {
-    backdrop.querySelector('.calc-sheet-panel').addEventListener('touchmove', e => {
-      if (ptr?.panelTouch && ptr.moved && e.touches.length === 1 && e.cancelable) e.preventDefault();
-    }, {passive:false});
-  }
+  // 鍵盤內的拖移由面板處理，避免收起後的首次輕點被當成中止慣性捲動。
+  backdrop.querySelector('.calc-sheet-panel').addEventListener('touchmove', e => {
+    if (ptr?.panelTouch && ptr.moved && e.touches.length === 1 && e.cancelable) e.preventDefault();
+  }, { passive: false });
   backdrop.addEventListener('pointerup', finishPointer);
   backdrop.addEventListener('pointercancel', clearPtr);
   backdrop.addEventListener('click', (e) => {
@@ -17676,10 +17726,10 @@ $('#conditionsToggle').addEventListener('click', () => {
    與新青安的「青安相關」視窗各自獨立，共用同一套外觀與篩選行為。 */
 // 只在這兩個查詢視窗接管明確的橫移，避免瀏覽器把它當作慣性捲動，
 // 吞掉關閉後的第一次點按。垂直捲動、輸入框操作與多指手勢留給瀏覽器。
-function bindInfoSheetSwipe(sheet, onSwipe) {
+function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDialog.amt-touch .amt-field') {
   let start = null;
   sheet.addEventListener('touchstart', e => {
-    start = e.touches.length === 1 && !e.target.closest('input, textarea, #amountDialog.amt-touch .amt-field') ? e.touches[0] : null;
+    start = e.touches.length === 1 && !e.target.closest(skip) ? e.touches[0] : null;
   }, { passive: true });
   sheet.addEventListener('touchcancel', () => { start = null; }, { passive: true });
   sheet.addEventListener('touchmove', e => {
@@ -19018,8 +19068,8 @@ updateCalcButton();
     if (B('#bdFlowBtn').hidden || !renderBdFlow()) return;
     const seq = ++bdFlowSeq;
     bdFlowFocus = document.activeElement;
-    bdFlowSheet.querySelector('.spec-sheet-scroll').scrollTop = 0;
     bdFlowSheet.hidden = false;
+    bdFlowSheet.querySelector('.spec-sheet-scroll').scrollTop = 0;
     beginAppModalOpen(bdFlowSheet, closeBdFlow);
     requestAnimationFrame(() => { if (seq === bdFlowSeq && !bdFlowSheet.hidden) { bdFlowSheet.classList.add('show'); fitBdFlowRows(); } });
     B('#bdFlowClose').focus({ preventScroll: true });
@@ -19031,18 +19081,8 @@ updateCalcButton();
     cancelAnimationFrame(bdFlowResize);
     bdFlowResize = requestAnimationFrame(fitBdFlowRows);
   });
-  let bdFlowSwipe = null;
-  bdFlowSheet.addEventListener('touchstart', e => {
-    bdFlowSwipe = e.touches.length === 1 && !e.target.closest('input,select,textarea,button')
-      ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
-  }, { passive: true });
-  bdFlowSheet.addEventListener('touchcancel', () => { bdFlowSwipe = null; }, { passive: true });
-  bdFlowSheet.addEventListener('touchend', e => {
-    if (!bdFlowSwipe || !e.changedTouches.length) return;
-    const dx = e.changedTouches[0].clientX - bdFlowSwipe.x, dy = e.changedTouches[0].clientY - bdFlowSwipe.y;
-    bdFlowSwipe = null;
-    if (Math.abs(dx) >= 56 && Math.abs(dx) >= Math.abs(dy) * 1.6) closeBdFlow();
-  }, { passive: true });
+  // 步驟標題可點按收合，也可起滑。期數選單及關閉鍵保留原操作。
+  bindInfoSheetSwipe(bdFlowSheet, closeBdFlow, 'input, select, textarea, button:not([data-bd-flow-toggle])');
 
   /* 金額欄位一律換算成「元」再進計算，畫面上填萬或填元都得到同一個結果 */
   function moneyYuan(sel) {
@@ -21815,26 +21855,32 @@ window.addEventListener('resize', () => {
   }
 
   /* 左右滑動切換：左滑往後一個、右滑往前一個（圓點列與內容區皆可） */
-  let swStartX = null, swStartY = null, swGuard = 0;
-  Y('#ytSpecBlock').addEventListener('touchstart', (e) => {
-    // 圓點列與內容區都可左右滑動切換
-    if (e.touches.length !== 1) { swStartX = null; return; }
-    swStartX = e.touches[0].clientX;
-    swStartY = e.touches[0].clientY;
+  const specBlock = Y('#ytSpecBlock');
+  let specOrigin = null, swGuard = 0;
+  // 僅攔截同一滑動補出的點擊，下一次實際按下即可操作。
+  specBlock.addEventListener('pointerdown', () => { swGuard = 0; }, { passive: true });
+  specBlock.addEventListener('touchstart', e => {
+    swGuard = 0;
+    specOrigin = e.touches.length === 1 ? e.touches[0] : null;
   }, { passive: true });
-  Y('#ytSpecBlock').addEventListener('touchend', (e) => {
-    if (swStartX === null) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - swStartX, dy = t.clientY - swStartY;
-    swStartX = null;
-    // 需有明確橫向意圖，避免直向捲動被誤判成切換
+  specBlock.addEventListener('touchcancel', () => { specOrigin = null; }, { passive: true });
+  specBlock.addEventListener('touchmove', e => {
+    if (!specOrigin || e.touches.length !== 1 || !e.cancelable) return;
+    const t = e.touches[0], dx = Math.abs(t.clientX - specOrigin.clientX);
+    if (dx >= 8 && dx > Math.abs(t.clientY - specOrigin.clientY) * 1.4) e.preventDefault();
+  }, { passive: false });
+  specBlock.addEventListener('touchend', e => {
+    const origin = specOrigin, t = e.changedTouches[0];
+    specOrigin = null;
+    if (!origin || !t || origin.identifier !== t.identifier || e.touches.length) return;
+    const dx = t.clientX - origin.clientX, dy = t.clientY - origin.clientY;
     if (Math.abs(dx) < 36 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    swGuard = Date.now() + 400;
     gotoSpec(dx < 0 ? 1 : -1);
-    swGuard = Date.now();   // 滑動後瀏覽器可能補一次 click，短時間內忽略
   }, { passive: true });
 
-  Y('#ytSpecBlock').addEventListener('click', (e) => {
-    if (Date.now() - swGuard < 400) return;
+  specBlock.addEventListener('click', (e) => {
+    if (e.detail && Date.now() < swGuard) return;
     const d = e.target.closest('[data-spec]');
     if (d) { setSpecView(d.dataset.spec); return; }
     // 點在圓點列上但未命中任何一顆時，視為往後切換，避免整排空白點了沒反應
