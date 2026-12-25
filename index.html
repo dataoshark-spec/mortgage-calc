@@ -1402,6 +1402,9 @@ if ("serviceWorker" in navigator) {
     /* 主表編輯時若高度放不下頁首＋標籤＋輸入框，頁首暫時跟頁面捲動。
        保留原尺寸和文案；關掉鍵盤立即恢復固定頁首。 */
     body.calc-header-flow .sticky-top { position: relative; top: auto; }
+    /* 透明區保留原生觸控與按鈕事件，鍵盤、提示仍由各自的面板接收。 */
+    .calc-backdrop[data-calc-backdrop] { pointer-events: none; }
+    .calc-backdrop[data-calc-backdrop] > .calc-sheet-panel { pointer-events: auto; }
     .calc-backdrop {
       position: fixed;
       inset: 0;
@@ -7906,7 +7909,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.23C";
+const APP_VERSION = "2026.12.26A";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -13537,6 +13540,97 @@ function openCalcKeyboard(inputEl, options) {
 }
 
 const CALC_TAP_MOVE_PX = 10;
+// 同一個按下／放開只交接一次。欄位走既有 pointerup，按鈕保留原生 click。
+// 不用座標重點，避免提交後版面移位時按到下層，也不把開鍵盤的尾端 click 當成下一次操作。
+let calcOutsidePress = null;
+function beginCalcOutsidePress(e) {
+  const pad = calcKeyboard.backdropEl;
+  if (!e.isPrimary) {
+    if (calcOutsidePress) calcOutsidePress.moved = true;
+    clearCalcTapPending();
+    return;
+  }
+  calcOutsidePress = null;
+  if (!pad || calcKeyboard.localEditor || e.button !== 0 || pad.contains(e.target)
+      || isAppNoticeTarget(e.target, pad) || getTopAppModal() !== pad) return;
+  const dialog = calcKeyboard.inputEl.closest('.yt-set');
+  calcOutsidePress = { pad, dialog, id: e.pointerId, x: e.clientX, y: e.clientY,
+    target: e.target, moved: false };
+}
+window.addEventListener('pointerdown', beginCalcOutsidePress, true);
+window.addEventListener('pointermove', e => {
+  const p = calcOutsidePress;
+  if (p && p.id === e.pointerId && Math.hypot(e.clientX - p.x, e.clientY - p.y) > CALC_TAP_MOVE_PX)
+    p.moved = true;
+}, { capture: true, passive: true });
+// 保留鍵盤以外空白區原本的左右、向下滑收鍵盤。模式拖曳、卡片手勢各自由原元件處理。
+document.addEventListener('pointerup', e => {
+  const p = calcOutsidePress;
+  if (!p || p.id !== e.pointerId || !p.moved || p.pad !== calcKeyboard.backdropEl
+      || getTopAppModal() !== p.pad || calcIsOpenGuarded(p.pad)
+      || p.target.closest('.ver-btn, .yt-set-card, #ytSpecBlock')) return;
+  if (Math.abs(e.clientX - p.x) > 50 || e.clientY - p.y > 50) {
+    e.preventDefault();
+    closeCalcKeyboard(true);
+  }
+});
+function cancelCalcOutsidePress() {
+  calcOutsidePress = null;
+  clearCalcTapPending();
+}
+window.addEventListener('pointercancel', cancelCalcOutsidePress, true);
+window.addEventListener('blur', cancelCalcOutsidePress);
+window.addEventListener('pagehide', cancelCalcOutsidePress);
+window.addEventListener('click', e => {
+  const p = calcOutsidePress;
+  if (!p || !e.detail || !e.isTrusted) return;
+  calcOutsidePress = null;
+  const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+  if (p.moved || p.openedField) { stop(); return; }
+  if (p.pad !== calcKeyboard.backdropEl) return;
+  if (getTopAppModal() !== p.pad || p.pad.contains(e.target)) { stop(); return; }
+  const target = e.target;
+  if (target === calcKeyboard.inputEl || target.closest('.input-box')?.contains(calcKeyboard.inputEl)) return;
+  const control = target.closest('button, input, select, textarea, a, [role="button"]');
+  const rows = control?.closest('#rateRows, #bdRateRows, #ytGenRateRows');
+  closeCalcKeyboard(true);
+  // 點設定窗的遮罩只收鍵盤。提交時若出現另一個視窗或原按鈕失效，不能穿透。
+  if ((p.dialog && (target === p.dialog || !p.dialog.contains(target)))
+      || getTopAppModal() !== p.dialog
+      || control?.matches(':disabled, [aria-disabled="true"]')
+      || target.closest('[inert], [hidden]')) { stop(); return; }
+  // 期數提交會重建整列，只允許同一區段的刪除鍵，絕不依移動後的座標尋找按鈕。
+  if (rows && control.matches('.btn-remove') && !control.isConnected) {
+    stop();
+    const index = control.dataset.rm ?? control.dataset.ytGenRemove;
+    const same = [...rows.querySelectorAll('.btn-remove')].find(btn =>
+      (btn.dataset.rm ?? btn.dataset.ytGenRemove) === index);
+    if (same && !same.disabled && same.getClientRects().length) same.click();
+    return;
+  }
+  if (control?.matches('input:not([readonly]), textarea')) control.focus({ preventScroll: true });
+}, true);
+
+function switchCalcTappedField(el, options) {
+  const current = calcKeyboard.inputEl;
+  const owner = current.closest('.yt-set, .mode-panel');
+  if (!owner || !owner.contains(el) || current === el || calcKeyboard.localEditor
+      || getTopAppModal() !== calcKeyboard.backdropEl) return;
+  const key = calcTabFieldKey(el);
+  const position = { left: window.scrollX, top: window.scrollY };
+  hideContextToast();
+  closeCalcKeyboard(true);
+  if (!owner.isConnected || getTopAppModal() !== owner.closest('.yt-set')) return;
+  // 提交年限或分段期數會重建利率列。只接回原模式、同一段的同一欄。
+  const next = el.isConnected ? el : key && [...owner.querySelectorAll('input.calc-field')]
+    .find(input => calcTabFieldKey(input) === key);
+  if (!next || !owner.contains(next) || !next.getClientRects().length || next.disabled
+      || next.dataset.calcBound !== '1' || next.dataset.locked === '1'
+      || next.closest('[hidden], [inert], [aria-disabled="true"], .yt-fold:not(.open)')) return;
+  openCalcKeyboard(next, { ...options, allowNegative: next.dataset.calcNegative === 'true',
+    preserveCommitHint: true, tabNavigation: true, tabPosition: position });
+}
+
 let calcTapPending = null;
 
 function clearCalcTapPending() {
@@ -13565,7 +13659,11 @@ function onCalcTapPointerUp(e) {
   if (!args) return;
   e.preventDefault();
   e.stopPropagation();
-  openCalcKeyboard(args.el, args.options || {});
+  // 觸控放開才開啟鍵盤。卡片上移後，瀏覽器可能把同一次 click 送到原座標的新按鈕。
+  // 只攔這次指標的尾端事件，下一個 pointerdown 立即解除，不用計時鎖。
+  calcOutsidePress = { openedField: true };
+  if (calcKeyboard.backdropEl) switchCalcTappedField(args.el, args.options);
+  else openCalcKeyboard(args.el, args.options || {});
 }
 
 function onCalcTapPointerCancel(e) {
@@ -13575,7 +13673,7 @@ function onCalcTapPointerCancel(e) {
 function bindCalcTapOpen(target, resolveOpen, opts) {
   opts = opts || {};
   target.addEventListener('pointerdown', (e) => {
-    if (opts.ignore && opts.ignore(e)) return;
+    if (!e.isPrimary || (opts.ignore && opts.ignore(e))) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     clearCalcTapPending();
     calcTapPending = {
@@ -23550,13 +23648,11 @@ function getBadgeDefault(mode, key, fallback) {
     const top = getTopAppModal();
     const covered = top === calcKeyboard.backdropEl && calcKeyboard.inputEl === fld;
     if (top !== dlg && !covered) return null;
-    if (covered && e.target !== calcKeyboard.backdropEl) return null;
+    if (covered && !defaultCard.contains(e.target)) return null;
     const rect = defaultCard.getBoundingClientRect();
     if (e.clientX < rect.left || e.clientX > rect.right
         || e.clientY < rect.top || e.clientY > rect.bottom) return null;
-    const target = covered
-      ? document.elementsFromPoint(e.clientX, e.clientY).find(el => defaultCard.contains(el))
-      : e.target;
+    const target = e.target;
     if (!(target instanceof Element) || !defaultCard.contains(target)
         || target.closest('input, textarea, select, button, .input-box')) return null;
     return { covered };
