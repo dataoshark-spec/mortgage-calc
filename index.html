@@ -7919,7 +7919,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.27B";
+const APP_VERSION = "2026.12.27C";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -24302,7 +24302,9 @@ function quickTablePayment(rateIndex, years, rounding) {
   }
   bindQuickPad(loanInput.parentElement,loanInput,openAmountPad);
   function openAmount(cell, press){
-    if (!gestureReady() || quote || !cell.matches('.qt-cell[aria-pressed="true"]')) return;
+    if (!gestureReady() || quote || !cell.matches('.qt-cell')) return;
+    // 只有滑鼠右鍵可直接試算，長按仍須已有金框。
+    if (!(press.type === 'mouse' && press.rightClick) && cell.getAttribute('aria-pressed') !== 'true') return;
     cancelContact();
     quote={cell,perMillion:BigInt(cell.textContent.replaceAll(',','')),ceil:prefs.rounding==='ceil'};
     quote.openingId = press.type === 'touch' ? press.id : null;
@@ -24324,7 +24326,11 @@ function quickTablePayment(rateIndex, years, rounding) {
     updateAmount();placeAmount();amountDialog.classList.add('show');
     amountDialog.querySelector('.amt-card').scrollTop=0;
     if (loanInput.readOnly) closeAmountButton.focus({preventScroll:true});
-    else { loanInput.focus({preventScroll:true}); loanInput.select(); }
+    else {
+      loanInput.focus({preventScroll:true});
+      const end = loanInput.value.length;
+      loanInput.setSelectionRange(end, end);
+    }
   }
   function closeAmount(restore=true){
     if (!quote) return;
@@ -24551,10 +24557,10 @@ function quickTablePayment(rateIndex, years, rounding) {
     // 觸控長按也會送出 contextmenu，仍交給原本的長按計時器處理。
     const rightMouse = e.button === 2 && !e.sourceCapabilities?.firesTouchEvents &&
       (e.pointerType ? e.pointerType === 'mouse' : !touchInput);
-    if (rightMouse && cell?.getAttribute('aria-pressed') === 'true' && gestureReady()) {
+    if (rightMouse && cell && gestureReady()) {
       e.preventDefault();
       clearLocalSelection(sheet);
-      openAmount(cell, {type:'mouse'});
+      openAmount(cell, {type:'mouse', rightClick:true});
       return;
     }
     if (e.target.closest('.qt-year') || (touchInput && cell)) e.preventDefault();
