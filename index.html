@@ -4334,6 +4334,10 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
 .calc-backdrop.amt-pad{z-index:560;pointer-events:none}
 .amt-pad>.calc-sheet-panel{pointer-events:auto}
 #amountDialog.amt-touch #amountInput{cursor:pointer;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+#amountDialog.amt-touch #amountInput.calc-active.amt-pristine{animation:amountPulse 1.4s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){
+  #amountDialog.amt-touch #amountInput.calc-active.amt-pristine{animation:none;opacity:.65}
+}
 #amountDialog.amt-touch .amt-field:has(.calc-active){border-color:#f2d18b;box-shadow:0 0 0 2px #f1cd7917}
 /* 手指輸入時只留一行即時月付，收鍵盤後才展開算式。 */
 #amountDialog.amt-editing{justify-content:flex-end;padding-bottom:calc(var(--amt-pad-h) + 14px)}
@@ -7919,7 +7923,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.27C";
+const APP_VERSION = "2026.12.27D";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -23889,7 +23893,10 @@ function quickTablePayment(rateIndex, years, rounding) {
     blockedPointers.set(g.id, g.type); blockedFallbackTypes.add(g.type);
     if (blockedPointers.size > 32) blockedPointers.delete(blockedPointers.keys().next().value);
   }
+  const CELL_DOUBLE_TAP_MS = 280;
+  let firstCellTap = null, releasedCellTap = null;
   function cancelContact(block = true) {
+    firstCellTap = releasedCellTap = null;
     if (!contact) return;
     if (block) blockContactClick(contact);
     const g = contact;
@@ -24135,6 +24142,8 @@ function quickTablePayment(rateIndex, years, rounding) {
   document.getElementById('quickTableClose').addEventListener('click', closeSheet);
   roundButton.addEventListener('click', () => { prefs.rounding = prefs.rounding === 'round' ? 'ceil' : 'round'; persist('rounding'); render(); status.textContent = roundButton.getAttribute('aria-label').split('，')[0]; });
   cards.addEventListener('click', e => {
+    const tap = releasedCellTap;
+    firstCellTap = releasedCellTap = null;
     // 長按本身的合成點擊已由 blockContactClick 擋下；下一次點擊仍照常選取或取消。
     clearLens();
     const axisButton = e.target.closest('.qt-rate-button,.qt-year');
@@ -24146,7 +24155,18 @@ function quickTablePayment(rateIndex, years, rounding) {
       syncAxes(); return;
     }
     const button = e.target.closest('.qt-cell'); if (!button) return;
-    setCellMark(button, button.getAttribute("aria-pressed") !== "true");
+    const marked = button.getAttribute('aria-pressed') === 'true';
+    const shortTap = tap?.tapCell === button && tap.markedAtStart === marked &&
+      (e.pointerType ? e.pointerType === 'touch' : e.detail > 0) && gestureCurrent(tap);
+    if (shortTap && marked && tap.firstRelease != null &&
+        tap.releasedAt - tap.firstRelease <= CELL_DOUBLE_TAP_MS) {
+      // 第二下已放手。先以現有金框開窗，再只撤回第一下新增的標記。
+      openAmount(button, {type:'touch', id:null});
+      if (quote?.cell === button) setCellMark(button, false);
+      return;
+    }
+    setCellMark(button, !marked);
+    if (shortTap && !marked) firstCellTap = tap;
   });
   // 彈窗打開後，手指仍屬於原表格。阻止放手時合成的 mousedown 奪走輸入焦點。
   sheet.addEventListener('touchend', e => {
@@ -24270,6 +24290,7 @@ function quickTablePayment(rateIndex, years, rounding) {
   }
   const amountEditor={
     display() {
+      loanInput.classList.toggle('amt-pristine', calcKeyboard.pristine && !!loanInput.value);
       updateAmount();
       loanInput.scrollLeft=loanInput.scrollWidth;
     },
@@ -24283,6 +24304,7 @@ function quickTablePayment(rateIndex, years, rounding) {
       if (invalid) id('amountError').textContent='算式或金額無效，已還原原值。';
     },
     closed() {
+      loanInput.classList.remove('amt-pristine');
       if (!quote) return;
       placeAmount();
       amountDialog.querySelector('.amt-card').scrollTop=0;
@@ -24447,6 +24469,8 @@ function quickTablePayment(rateIndex, years, rounding) {
     if (g.maxY > 40 && dx < g.maxY * 1.8) g.rejected = true;
   }
   document.addEventListener('pointerdown', e => {
+    const previousTap = firstCellTap;
+    firstCellTap = releasedCellTap = null;
     // 其他視窗可能攔下自己的 pointerup。速算表未在操作時，不記錄外部觸點，
     // 但仍讓真正的新按壓解除前一次滑動、長按留下的防誤觸。
     if (e.pointerType === 'touch' && e.isPrimary) touchPointers.clear();
@@ -24488,6 +24512,13 @@ function quickTablePayment(rateIndex, years, rounding) {
     }, 550);
     else if (cell) {
       g.cx = g.x; g.cy = g.y;
+      if (isTouch) {
+        g.tapCell = cell;
+        g.markedAtStart = marked;
+        if (marked && previousTap?.tapCell === cell && gestureCurrent(previousTap)) {
+          g.firstRelease = previousTap.releasedAt;
+        }
+      }
       g.timer = setTimeout(() => {
         if (contact !== g || g.moved || g.rejected || !gestureCurrent(g)) return;
         blockContactClick(g);
@@ -24515,6 +24546,13 @@ function quickTablePayment(rateIndex, years, rounding) {
       return;
     }
     moveContact(g, e); clearTimeout(g.timer); contact = null;
+    // 只把確實在原格放開的短點交給 click。長按、滑動及多指仍走既有流程。
+    if (g.tapCell && !g.moved && !g.rejected && !touchPointers.size &&
+        Date.now() - g.started <= CELL_DOUBLE_TAP_MS && gestureCurrent(g) &&
+        hit(e.clientX, e.clientY) === g.tapCell) {
+      g.releasedAt = e.timeStamp;
+      releasedCellTap = g;
+    }
     const dx = Math.abs(e.clientX - g.x), dy = Math.abs(e.clientY - g.y);
     if (g.canSwipe && !g.rejected && !touchPointers.size && g.axis === 'horizontal' && gestureCurrent(g)
         && dx >= 64 && dx >= dy * 1.8 && Date.now() - g.started <= 1000) {
