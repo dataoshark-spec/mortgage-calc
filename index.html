@@ -4148,7 +4148,7 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
 @container(min-width:600px){.qt-cards{padding-left:18px;padding-right:18px}.qt-rate-col{width:115px}.qt-year{font-size:16px}.qt-table tbody th{font-size:15px}.qt-cell{font-size:13px;height:34px;line-height:34px}.qt-table thead th:first-child{font-size:14px}.qt-description{font-size:13px}.qt-rounding{font-size:12px}}
 @container(max-width:350px){.qt-intro{padding-left:10px;padding-right:10px}.qt-intro-title{gap:4px}.qt-kicker{font-size:16px}.qt-rounding{font-size:9.5px}.qt-switch{margin-left:4px}.qt-description{font-size:10.5px}.qt-rate-col{width:64px}.qt-year{font-size:12px}.qt-table tbody th{font-size:11.5px}.qt-cell{font-size:10px}.qt-cards{padding-left:5px;padding-right:5px}.qt-range{padding:3px}.qt-actions button{font-size:11px}}
 @container(max-width:300px){.qt-kicker{font-size:15px}.qt-rounding{font-size:9px}}
-@media(hover:hover){.qt-actions button:not(:disabled):hover{background:#344b5b;color:#f3d593}#quickTableSheet:not(.qt-touch-input) .qt-table tbody tr:has(>th:hover)>td,#quickTableSheet:not(.qt-touch-input) .qt-table tbody tr:has(.qt-cell:hover)>td{background:#344956}#quickTableSheet:not(.qt-touch-input) .qt-table tbody tr:has(>th:hover)>th,#quickTableSheet:not(.qt-touch-input) .qt-table tbody tr:has(.qt-cell:hover)>th{background:#39586c;color:#f3d593}#quickTableSheet:not(.qt-touch-input) .qt-table tbody tr:has(>th:hover) .qt-cell:not([aria-pressed=true]),#quickTableSheet:not(.qt-touch-input) .qt-table tbody tr:has(.qt-cell:hover) .qt-cell:not([aria-pressed=true]){color:#f0f6fa}#quickTableSheet:not(.qt-touch-input) .qt-year:hover{color:#f3d593}#quickTableSheet:not(.qt-touch-input) .qt-table thead th:has(.qt-year:hover){background:#476175}}
+@media(hover:hover){.qt-actions button:not(:disabled):hover{background:#344b5b;color:#f3d593}}
 
 /* A 排列：條件左、操作右；只作用於速算表。 */
 .qt-summary{display:grid;grid-template-columns:1fr auto;padding:16px 14px 14px;gap:0 5px}
@@ -4172,45 +4172,14 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
 @container(max-width:300px){.qt-summary .qt-kicker{font-size:16.5px}.qt-summary .qt-rounding{font-size:8.5px}}
 
 @media(hover:hover){
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(thead th:nth-child(2) .qt-year:hover) tbody td:nth-child(2),#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(2) .qt-cell:hover) tbody td:nth-child(2){background:#344956}
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(thead th:nth-child(2) .qt-year:hover) tbody td:nth-child(2) .qt-cell:not([aria-pressed=true]),#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(2) .qt-cell:hover) tbody td:nth-child(2) .qt-cell:not([aria-pressed=true]){color:#f0f6fa}
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(2) .qt-cell:hover) thead th:nth-child(2),#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(2) .qt-cell:hover) thead th:nth-child(2) .qt-year{background:#476175;color:#f3d593}
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(2) .qt-cell:hover) tbody td:nth-child(2):has(.qt-cell:hover){background:#435c6d}
-}
-
-@media(hover:hover){
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(thead th:nth-child(3) .qt-year:hover) tbody td:nth-child(3),#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(3) .qt-cell:hover) tbody td:nth-child(3){background:#344956}
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(thead th:nth-child(3) .qt-year:hover) tbody td:nth-child(3) .qt-cell:not([aria-pressed=true]),#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(3) .qt-cell:hover) tbody td:nth-child(3) .qt-cell:not([aria-pressed=true]){color:#f0f6fa}
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(3) .qt-cell:hover) thead th:nth-child(3),#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(3) .qt-cell:hover) thead th:nth-child(3) .qt-year{background:#476175;color:#f3d593}
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(3) .qt-cell:hover) tbody td:nth-child(3):has(.qt-cell:hover){background:#435c6d}
-}
-
-@media(hover:hover){
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(thead th:nth-child(4) .qt-year:hover) tbody td:nth-child(4),#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(4) .qt-cell:hover) tbody td:nth-child(4){background:#344956}
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(thead th:nth-child(4) .qt-year:hover) tbody td:nth-child(4) .qt-cell:not([aria-pressed=true]),#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(4) .qt-cell:hover) tbody td:nth-child(4) .qt-cell:not([aria-pressed=true]){color:#f0f6fa}
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(4) .qt-cell:hover) thead th:nth-child(4),#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(4) .qt-cell:hover) thead th:nth-child(4) .qt-year{background:#476175;color:#f3d593}
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(4) .qt-cell:hover) tbody td:nth-child(4):has(.qt-cell:hover){background:#435c6d}
-}
-
-@media(hover:hover){
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(thead th:nth-child(5) .qt-year:hover) tbody td:nth-child(5),#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(5) .qt-cell:hover) tbody td:nth-child(5){background:#344956}
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(thead th:nth-child(5) .qt-year:hover) tbody td:nth-child(5) .qt-cell:not([aria-pressed=true]),#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(5) .qt-cell:hover) tbody td:nth-child(5) .qt-cell:not([aria-pressed=true]){color:#f0f6fa}
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(5) .qt-cell:hover) thead th:nth-child(5),#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(5) .qt-cell:hover) thead th:nth-child(5) .qt-year{background:#476175;color:#f3d593}
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(5) .qt-cell:hover) tbody td:nth-child(5):has(.qt-cell:hover){background:#435c6d}
-}
-
-@media(hover:hover){
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(thead th:nth-child(6) .qt-year:hover) tbody td:nth-child(6),#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(6) .qt-cell:hover) tbody td:nth-child(6){background:#344956}
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(thead th:nth-child(6) .qt-year:hover) tbody td:nth-child(6) .qt-cell:not([aria-pressed=true]),#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(6) .qt-cell:hover) tbody td:nth-child(6) .qt-cell:not([aria-pressed=true]){color:#f0f6fa}
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(6) .qt-cell:hover) thead th:nth-child(6),#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(6) .qt-cell:hover) thead th:nth-child(6) .qt-year{background:#476175;color:#f3d593}
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(6) .qt-cell:hover) tbody td:nth-child(6):has(.qt-cell:hover){background:#435c6d}
-}
-
-@media(hover:hover){
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(thead th:nth-child(7) .qt-year:hover) tbody td:nth-child(7),#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(7) .qt-cell:hover) tbody td:nth-child(7){background:#344956}
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(thead th:nth-child(7) .qt-year:hover) tbody td:nth-child(7) .qt-cell:not([aria-pressed=true]),#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(7) .qt-cell:hover) tbody td:nth-child(7) .qt-cell:not([aria-pressed=true]){color:#f0f6fa}
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(7) .qt-cell:hover) thead th:nth-child(7),#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(7) .qt-cell:hover) thead th:nth-child(7) .qt-year{background:#476175;color:#f3d593}
-#quickTableSheet:not(.qt-touch-input) .qt-table:has(tbody td:nth-child(7) .qt-cell:hover) tbody td:nth-child(7):has(.qt-cell:hover){background:#435c6d}
+  #quickTableSheet:not(.qt-touch-input) .qt-table tr.qt-axis-row>td,
+  #quickTableSheet:not(.qt-touch-input) .qt-table td.qt-axis-col{background:#344956}
+  #quickTableSheet:not(.qt-touch-input) .qt-table tr.qt-axis-row>th{background:#39586c;color:#f3d593}
+  #quickTableSheet:not(.qt-touch-input) .qt-table thead th.qt-axis-col,
+  #quickTableSheet:not(.qt-touch-input) .qt-table thead th.qt-axis-col .qt-year{background:#476175;color:#f3d593}
+  #quickTableSheet:not(.qt-touch-input) .qt-table tr.qt-axis-row>td.qt-axis-col{background:#435c6d}
+  #quickTableSheet:not(.qt-touch-input) .qt-table .qt-axis-col .qt-cell:not([aria-pressed=true]),
+  #quickTableSheet:not(.qt-touch-input) .qt-table tr.qt-axis-row .qt-cell:not([aria-pressed=true]){color:#f0f6fa}
 }
 </style>
 <style>
@@ -4239,7 +4208,7 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
 #quickTablePeek .qt-peek-unit{font-size:13px;font-weight:500;color:#f3d593}
 #quickTableSheet[data-tracking="moving"] #quickTablePeek:not([hidden]){display:flex}
 @media(hover:hover){
-  #quickTableSheet:not(.qt-touch-input):has(.qt-cell:hover) #quickTablePeek:not([hidden]){display:flex}
+  #quickTableSheet:not(.qt-touch-input) #quickTablePeek:not([hidden]){display:flex}
 }
 @container(min-width:600px){
   #quickTablePeek{margin-right:4px;font-size:24px;gap:5px}
@@ -4355,6 +4324,11 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
 #quickTableYearDialog.year-touch{touch-action:pan-y pinch-zoom;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #quickTableYearDialog.year-touch input{cursor:pointer;caret-color:transparent}
 #quickTableYearDialog.year-touch input.calc-active{border-color:#f2d18b}
+#quickTableYearDialog.year-touch input.calc-active.qt-year-pristine{animation:qtYearPulse 1.4s ease-in-out infinite}
+@keyframes qtYearPulse{0%,100%{color:rgba(255,255,255,.45)}50%{color:#fff}}
+@media(prefers-reduced-motion:reduce){
+  #quickTableYearDialog.year-touch input.calc-active.qt-year-pristine{animation:none;color:rgba(255,255,255,.65)}
+}
 #quickTableYearDialog.year-editing{align-items:flex-end;padding:8px 16px calc(var(--year-pad-h) + 14px)}
 #quickTableYearDialog.year-editing .qt-year-card{max-height:100%;overscroll-behavior:contain;padding:16px}
 .year-editing .qt-year-card h3{margin-bottom:14px}
@@ -7923,7 +7897,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.27D";
+const APP_VERSION = "2026.12.27E";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -23841,8 +23815,24 @@ function quickTablePayment(rateIndex, years, rounding) {
     const hidden = !value;
     if (peek.hidden !== hidden) peek.hidden = hidden;
   }
+  let mousePoint = null;
+  function drawMouseTarget(target) {
+    // 格內按鈕與下方細框皆屬同一格。側欄和年期標題只顯示自己的軸。
+    const cell = target?.closest('td,th');
+    const inside = cell && cards.contains(cell) && gestureReady();
+    const amount = inside && cell.matches('td[data-qt-year]');
+    const row = inside && cell.parentNode.parentNode.tagName === 'TBODY' ? cell.parentNode : null;
+    const col = inside ? cell.cellIndex : 0;
+    if (inside || views.length) paintAxes(axisView(0), row, col);
+    showPeek(amount ? cell.firstElementChild : null);
+  }
+  function clearMouseTarget() {
+    mousePoint = null;
+    if (!touchInput) drawMouseTarget(null);
+  }
   function refreshMousePeek() {
-    if (!touchInput && !sheet.hidden) showPeek(gestureReady() ? cards.querySelector('.qt-cell:hover') : null);
+    if (!touchInput && mousePoint && !sheet.hidden)
+      drawMouseTarget(document.elementFromPoint(mousePoint.x, mousePoint.y));
   }
   const KEY = 'mortgage-quick-table-ui-v1';
   const defaults = () => ({ schema: 1, years: [15,20,25,30,35,40], opens: [true,false,false], rounding: 'round' });
@@ -23907,35 +23897,54 @@ function quickTablePayment(rateIndex, years, rounding) {
     }
   }
   function clearAxes(g) { axes[g].rate = null; axes[g].year = null; }
+  const views = [];
+  function axisView(g) {
+    if (views[g]) return views[g];
+    const table = cards.querySelector(`.qt-table[data-qt-group="${g}"]`);
+    if (!table) return null;
+    const head = table.tHead.rows[0], rows = Array.from(table.tBodies[0].rows);
+    // 表格保留原節點，索引只建一次，不在滑動時查詢整張表。
+    const columns = Array.from(head.cells, (_, col) => col ? rows.map(row => row.cells[col]) : null);
+    return views[g] = {head, rows, columns, row:null, col:0};
+  }
+  function paintAxes(view, row, col) {
+    if (view.row !== row) {
+      for (const item of [view.row, row]) {
+        if (!item) continue;
+        const on = item === row;
+        item.classList.toggle('qt-axis-row',on);
+        const button = item.cells[0].firstElementChild;
+        if (touchInput || button.getAttribute('aria-pressed') === 'true')
+          button.setAttribute('aria-pressed',String(touchInput && on));
+      }
+      view.row = row;
+    }
+    if (view.col === col) return;
+    for (const i of [view.col, col]) {
+      if (!i) continue;
+      const on = i === col, th = view.head.cells[i], button = th.firstElementChild;
+      th.classList.toggle('qt-axis-col',on);
+      if (touchInput || button.getAttribute('aria-pressed') === 'true')
+        button.setAttribute('aria-pressed',String(touchInput && on));
+      for (const td of view.columns[i]) td.classList.toggle('qt-axis-col',on);
+    }
+    view.col = col;
+  }
   function syncAxes(inputChanged = false) {
     groups.forEach((group, g) => {
-      const tableEl = cards.querySelector(`.qt-table[data-qt-group="${g}"]`);
-      if (!tableEl) return;
-      const head = tableEl.tHead.rows[0], body = tableEl.tBodies[0];
-      // 只更新前後兩個高亮位置。只有在觸控／滑鼠切換時才要修改整排按鈕的 Tab 順序。
-      if (inputChanged) body.querySelectorAll('.qt-rate-button').forEach(button => { button.tabIndex = touchInput ? 0 : -1; });
-      const axis = tracking || axes[g], oldRow = body.querySelector('tr.qt-axis-row');
-      const newRow = touchInput && axis.rate !== null ? body.rows[axis.rate - group.start] : null;
-      if (oldRow !== newRow) {
-        if (oldRow) { oldRow.classList.remove('qt-axis-row'); oldRow.querySelector('.qt-rate-button').setAttribute('aria-pressed', 'false'); }
-        if (newRow) { newRow.classList.add('qt-axis-row'); newRow.querySelector('.qt-rate-button').setAttribute('aria-pressed', 'true'); }
-      }
-      const oldCol = head.querySelector('.qt-axis-col')?.cellIndex || 0;
-      const newCol = touchInput ? prefs.years.indexOf(axis.year) + 1 : 0;
-      if (oldCol === newCol) return;
-      for (const col of [oldCol, newCol]) {
-        if (!col) continue;
-        const on = col === newCol;
-        head.cells[col].classList.toggle('qt-axis-col', on);
-        head.cells[col].firstElementChild.setAttribute('aria-pressed', String(on));
-        for (const row of body.rows) row.cells[col].classList.toggle('qt-axis-col', on);
-      }
+      const view = axisView(g);
+      if (!view) return;
+      if (inputChanged) for (const row of view.rows) row.cells[0].firstElementChild.tabIndex = touchInput ? 0 : -1;
+      const axis = tracking || axes[g];
+      paintAxes(view, touchInput && axis.rate !== null ? view.rows[axis.rate - group.start] : null,
+        touchInput ? prefs.years.indexOf(axis.year) + 1 : 0);
     });
   }
   function setInputMode(type) {
     lastPointerType = type || 'mouse';
     const next = type === 'touch';
     if (next === touchInput) return;
+    mousePoint = null;
     touchInput = next; sheet.classList.toggle('qt-touch-input', next);
     showPeek(null);
     if (!next) {
@@ -23944,15 +23953,17 @@ function quickTablePayment(rateIndex, years, rounding) {
     }
     syncAxes(true);
   }
-  sheet.addEventListener('pointerover', e => {
+  function mousePosition(e) {
     if (e.pointerType === 'mouse' && touchInput) setInputMode('mouse');
-    if (!touchInput && e.pointerType !== 'touch') {
-      const cell = e.target.closest('.qt-cell');
-      showPeek(cell && gestureReady() ? cell : null);
-    }
-  });
-  sheet.addEventListener('pointerleave', () => { if (!touchInput) showPeek(null); });
-  // 滑鼠停在原地也可能因捲動、重繪或切換取整而改變交點。
+    if (touchInput || e.pointerType === 'touch') return;
+    // 切回視窗時，第一個移動事件可能仍在同一格，沒有新的 pointerover。
+    if (!mousePoint || e.type === 'pointerover') drawMouseTarget(e.target);
+    mousePoint = {x:e.clientX, y:e.clientY};
+  }
+  sheet.addEventListener('pointerover', mousePosition, {passive:true});
+  sheet.addEventListener('pointermove', mousePosition, {passive:true});
+  sheet.addEventListener('pointerleave', clearMouseTarget);
+  // 滑鼠靜止時，捲動或重繪也可能換格。
   scroller.addEventListener('scroll', refreshMousePeek, {passive:true});
   function updateControls() {
     const value = prefs.rounding === 'ceil' ? '無條件進位到元' : '四捨五入到元';
@@ -24072,6 +24083,7 @@ function quickTablePayment(rateIndex, years, rounding) {
     display() {
       error.textContent = '';
       input.value = calcKeyboard.expr;
+      input.classList.toggle('qt-year-pristine', calcKeyboard.pristine && !!input.value);
       input.scrollLeft = input.scrollWidth;
     },
     commit(raw) {
@@ -24080,6 +24092,7 @@ function quickTablePayment(rateIndex, years, rounding) {
       if (raw && !input.value) error.textContent = '請輸入 1～50 的整數年期。';
     },
     closed() {
+      input.classList.remove('qt-year-pristine');
       editor.classList.remove('year-editing');
       editor.style.removeProperty('--year-pad-h');
       editor.querySelector('.qt-year-card').scrollTop = 0;
@@ -24106,7 +24119,7 @@ function quickTablePayment(rateIndex, years, rounding) {
   });
   function openEditor(button, keyboard = false, touch = false) {
     if (!editor.hidden || sheet.hidden) return;
-    cancelContact(); clearLens(); showPeek(null);
+    cancelContact(); clearLens(); clearMouseTarget(); showPeek(null);
     cards.querySelectorAll('.qt-year-applied').forEach(el => el.classList.remove('qt-year-applied'));
     editing = { col:Number(button.dataset.qtCol), group:Number(button.dataset.qtGroup), keyboard };
     input.readOnly = touch;
@@ -24119,7 +24132,7 @@ function quickTablePayment(rateIndex, years, rounding) {
   }
   function closeSheet() {
     if (sheet.hidden || sheet.dataset.modalClosing === '1') return;
-    cancelContact(); clearLens(); showPeek(null); closeAmount(false); loanInput.value = ''; closeEditor(false); marks.forEach(set => set.clear()); groups.forEach((_, g) => clearAxes(g));
+    cancelContact(); clearLens(); clearMouseTarget(); showPeek(null); closeAmount(false); loanInput.value = ''; closeEditor(false); marks.forEach(set => set.clear()); groups.forEach((_, g) => clearAxes(g));
     beginAppModalClose(sheet); sheet.classList.remove('show');
     const closeSequence = ++sequence;
     setTimeout(() => { if (sequence === closeSequence) sheet.hidden = true; }, 150);
@@ -24332,6 +24345,7 @@ function quickTablePayment(rateIndex, years, rounding) {
     quote.openingId = press.type === 'touch' ? press.id : null;
     amountDialog.classList.toggle('amt-touch', press.type === 'touch');
     amountDialog.classList.toggle('amt-opening', quote.openingId != null);
+    clearMouseTarget();
     showPeek(null);
     sheet.classList.add('amount-open');
     id('amountRate').textContent=rateLabel(Number(cell.dataset.qtRate));
@@ -24411,7 +24425,7 @@ function quickTablePayment(rateIndex, years, rounding) {
   function follow(el) {
     if (!el || tracking?.el === el) return;
     tracking = {el, rate:Number(el.dataset.qtRate), year:Number(el.dataset.qtYear)};
-    sheet.dataset.tracking = 'moving';
+    if (!sheet.dataset.tracking) sheet.dataset.tracking = 'moving';
     showPeek(el);
     syncAxes();
   }
@@ -24423,14 +24437,9 @@ function quickTablePayment(rateIndex, years, rounding) {
   function edgeStep() {
     edgeFrame = 0;
     const g=contact;
-    if (!g?.lens || !g.dragged || !hit(g.cx,g.cy)) return;
-    const top=cards.querySelector('thead th').getBoundingClientRect().bottom;
-    const bottom=scroller.getBoundingClientRect().bottom;
-    const speed = g.cy-top < 24 ? -Math.ceil((24-(g.cy-top))/4)
-                : bottom-g.cy < 24 ? Math.ceil((24-(bottom-g.cy))/4) : 0;
-    if (!speed) return;
+    if (!g?.lens || !g.edgeSpeed || !hit(g.cx,g.cy)) return;
     const last = scroller.scrollTop;
-    scroller.scrollTop += speed;
+    scroller.scrollTop += g.edgeSpeed;
     if (last !== scroller.scrollTop) {
       follow(hit(g.cx,g.cy));
       edgeFrame=requestAnimationFrame(edgeStep);
@@ -24439,8 +24448,20 @@ function quickTablePayment(rateIndex, years, rounding) {
   function moveLens(g, e) {
     g.cx = e.clientX; g.cy = e.clientY;
     if (Math.hypot(g.cx-g.x, g.cy-g.y) > 5) g.dragged = true;
-    follow(hit(g.cx,g.cy));
-    if (g.dragged && !edgeFrame) edgeFrame=requestAnimationFrame(edgeStep);
+    const target = hit(g.cx,g.cy);
+    if (g.dragged && target) {
+      // 表頭與可捲動邊界在單次長按中固定。只有靠近上下緣才排程捲動。
+      if (!g.bounds) g.bounds = {
+        top: cards.querySelector('thead th').getBoundingClientRect().bottom,
+        bottom: scroller.getBoundingClientRect().bottom
+      };
+      const {top, bottom} = g.bounds;
+      g.edgeSpeed = g.cy-top < 24 ? -Math.ceil((24-(g.cy-top))/4)
+                  : bottom-g.cy < 24 ? Math.ceil((24-(bottom-g.cy))/4) : 0;
+    } else g.edgeSpeed = 0;
+    follow(target);
+    if (g.edgeSpeed && !edgeFrame) edgeFrame=requestAnimationFrame(edgeStep);
+    else if (!g.edgeSpeed && edgeFrame) endFrame();
   }
   // 橫滑交給表格後避免瀏覽器啟動慣性手勢，否則滑關後的第一次輕點可能收不到 click。
   sheet.addEventListener('touchmove', e => {
@@ -24574,9 +24595,9 @@ function quickTablePayment(rateIndex, years, rounding) {
   window.addEventListener('scroll', () => {
     if (contact && Math.abs(window.scrollY - contact.windowY) > 2) cancelContact();
   }, { passive:true });
-  window.addEventListener('blur', () => { cancelContact(); finishAmountHold(); touchPointers.clear(); });
+  window.addEventListener('blur', () => { cancelContact(); finishAmountHold(); touchPointers.clear(); clearMouseTarget(); });
   window.addEventListener('resize', () => cancelContact());
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelContact(); finishAmountHold(); touchPointers.clear(); } });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { cancelContact(); finishAmountHold(); touchPointers.clear(); clearMouseTarget(); } });
   document.addEventListener('selectionchange', () => { if (hasSelection()) cancelContact(); });
   // Window capture runs before the shared modal's document-level Tab handler.
   window.addEventListener('keydown', e => {
