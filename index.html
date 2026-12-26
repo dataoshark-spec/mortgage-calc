@@ -2298,6 +2298,10 @@ if ("serviceWorker" in navigator) {
     .is-app-scaled #appShell .punit .pu {
       padding-top: calc((var(--app-scale) - 1) * 5.5px);
     }
+    /* 寬桌面的 1 倍像素顯示，微調文字基線。保留按鈕、點擊區及匯出副本。 */
+    @media screen and (min-width: 894px) and (resolution: 1dppx) and (hover: hover) and (pointer: fine) {
+      .is-app-scaled #appShell .punit .pu { padding-top: 1.5px; }
+    }
     /* 視覺維持小尺寸，但把可點範圍往上下撐開，避免手機難按 */
     .punit .pu::after { content: ''; position: absolute; left: 0; right: 0; top: -9px; bottom: -9px; }
     .punit .pu + .pu { border-left: 1px solid #ececec; }
@@ -7915,7 +7919,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.27A";
+const APP_VERSION = "2026.12.27B";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -17828,6 +17832,31 @@ $('#conditionsToggle').addEventListener('click', () => {
    ・修正規定：115.12.17 發布、115.12.18 生效，一～十點
    ・第一章 Q3 依原文引用購地貸款 Q8；第二章 Q2 表格按原欄序以文字段落呈現。
    與新青安的「青安相關」視窗各自獨立，共用同一套外觀與篩選行為。 */
+// 各查詢視窗獨立等候組字停頓。確認或取消時從輸入欄讀回實際文字。
+function bindInfoSheetFilter(sheet, input, apply) {
+  let timer = null, composing = false;
+  function cancel() {
+    clearTimeout(timer);
+    timer = null;
+  }
+  function reset() {
+    cancel();
+    composing = false;
+  }
+  function update() {
+    cancel();
+    if (!sheet.hidden && sheet.dataset.modalClosing !== '1') apply();
+  }
+  input.addEventListener('compositionstart', () => { cancel(); composing = true; });
+  input.addEventListener('compositionend', () => { composing = false; update(); });
+  input.addEventListener('input', (event) => {
+    if (!composing && !event.isComposing) return update();
+    cancel();
+    timer = setTimeout(update, 160);
+  });
+  return reset;
+}
+
 // 只在這兩個查詢視窗接管明確的橫移，避免瀏覽器把它當作慣性捲動，
 // 吞掉關閉後的第一次點按。垂直捲動、輸入框操作與多指手勢留給瀏覽器。
 function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDialog.amt-touch .amt-field') {
@@ -17996,7 +18025,7 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
     return { html: html, n: n };
   }
 
-  let sig = null, filtered = '', composing = false;
+  let sig = null, filtered = '';
   function render(force) {
     const q = input.value;
     filtered = q;
@@ -18024,7 +18053,7 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
   function openSheet() {
     const openSeq = ++sheetSeq;
     lastFocus = document.activeElement;
-    composing = false;
+    resetFilter();
     input.value = '';
     open = {};
     render(true);
@@ -18035,6 +18064,7 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
     document.getElementById('cbSheetClose').focus({ preventScroll: true });
   }
   function closeSheet() {
+    resetFilter();
     beginAppModalClose(sheet);
       sheet.classList.remove('show');
     const closeSeq = ++sheetSeq;
@@ -18049,6 +18079,7 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
 
   sheet.querySelectorAll('[data-cb-view]').forEach((b) => b.addEventListener('click', () => {
     if (view === b.dataset.cbView) return;
+    resetFilter();
     view = b.dataset.cbView;
     open = {};
     try { appStorage.setItem(VIEW_KEY, view); } catch (_) {}
@@ -18078,17 +18109,15 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
     if (Math.abs(delta) > 1) scroller.scrollTop += delta;
   });
 
-  // 選字途中維持清單與捲動位置，確認後只套用一次。
   function applyFilter() {
     if (sheet.hidden || input.value === filtered) return;
     open = {};
     render();
     scroller.scrollTop = 0;
   }
-  input.addEventListener('compositionstart', () => { composing = true; });
-  input.addEventListener('compositionend', () => { composing = false; applyFilter(); });
-  input.addEventListener('input', (e) => { if (!composing && !e.isComposing) applyFilter(); });
+  const resetFilter = bindInfoSheetFilter(sheet, input, applyFilter);
   if (clearBtn) clearBtn.addEventListener('click', () => {
+    resetFilter();
     input.value = ''; open = {}; render(true); scroller.scrollTop = 0; input.focus({ preventScroll: true });
   });
 
@@ -22426,7 +22455,7 @@ window.addEventListener('resize', () => {
       if (v === 'faq' || v === 'rule') sheetView = v;
     } catch (_) {}
 
-    let renderedSig = null, filtered = '', composing = false;
+    let renderedSig = null, filtered = '';
     function renderSheet(force) {
       const q = input.value;
       filtered = q;
@@ -22453,7 +22482,7 @@ window.addEventListener('resize', () => {
     function openSheet() {
       const openSeq = ++sheetSeq;
       lastFocus = document.activeElement;
-      composing = false;
+      resetFilter();
       input.value = '';
       sheetOpen = {};
       renderSheet();
@@ -22464,6 +22493,7 @@ window.addEventListener('resize', () => {
       Y('#ytSheetClose').focus({ preventScroll: true });
     }
     function closeSheet() {
+      resetFilter();
       beginAppModalClose(sheet);
       sheet.classList.remove('show');
       const closeSeq = ++sheetSeq;
@@ -22486,6 +22516,7 @@ window.addEventListener('resize', () => {
 
     YA('#ytSpecSheet [data-sheet-view]').forEach((b) => b.addEventListener('click', () => {
       if (sheetView === b.dataset.sheetView) return;
+      resetFilter();
       sheetView = b.dataset.sheetView;
       sheetOpen = {};
       try { appStorage.setItem(SHEET_KEY, sheetView); } catch (_) {}
@@ -22493,17 +22524,15 @@ window.addEventListener('resize', () => {
       scroller.scrollTop = 0;
     }));
 
-    // 選字途中維持清單與捲動位置，確認後只套用一次。
     function applyFilter() {
       if (sheet.hidden || input.value === filtered) return;
       sheetOpen = {};
       renderSheet();
       scroller.scrollTop = 0;
     }
-    input.addEventListener('compositionstart', () => { composing = true; });
-    input.addEventListener('compositionend', () => { composing = false; applyFilter(); });
-    input.addEventListener('input', (e) => { if (!composing && !e.isComposing) applyFilter(); });
+    const resetFilter = bindInfoSheetFilter(sheet, input, applyFilter);
     Y('#ytSheetFilterClear').addEventListener('click', () => {
+      resetFilter();
       input.value = '';
       sheetOpen = {};
       renderSheet();
