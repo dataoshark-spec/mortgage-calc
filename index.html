@@ -2294,6 +2294,10 @@ if ("serviceWorker" in navigator) {
       transition: background .15s, color .15s;
       -webkit-tap-highlight-color: transparent;
     }
+    /* 只修正文字基線，維持原按鈕尺寸及上下延伸的點擊區。 */
+    .is-app-scaled #appShell .punit .pu {
+      padding-top: calc((var(--app-scale) - 1) * 5.5px);
+    }
     /* 視覺維持小尺寸，但把可點範圍往上下撐開，避免手機難按 */
     .punit .pu::after { content: ''; position: absolute; left: 0; right: 0; top: -9px; bottom: -9px; }
     .punit .pu + .pu { border-left: 1px solid #ececec; }
@@ -3943,6 +3947,8 @@ if ("serviceWorker" in navigator) {
     .export-capture .year-header .year-summary { white-space: normal; overflow: visible; text-overflow: clip; }
     .export-capture .year-body th { word-break: normal; overflow-wrap: anywhere; }
     .export-capture .year-body td { overflow-wrap: normal; }
+    /* 匯出畫布的字形偏下，僅在副本內將文字上移 1px。 */
+    .export-capture .punit .pu { line-height: 16px; padding-bottom: 2px; }
     .export-capture .punit .pu::after { display: none; }
     .export-capture .note { margin-bottom: 0; padding-bottom: 0; }
     .export-capture .period-summary { margin-bottom: 28px; }
@@ -7909,7 +7915,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.26B";
+const APP_VERSION = "2026.12.27A";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
