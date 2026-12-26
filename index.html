@@ -7909,7 +7909,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.26A";
+const APP_VERSION = "2026.12.26B";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -18011,7 +18011,7 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
     if (!countEl) return;
     if (!lq) { countEl.textContent = ''; countEl.hidden = true; return; }
     countEl.hidden = false;
-    countEl.textContent = r.n + ' ' + (view === 'qa' ? '題' : '條');
+    countEl.textContent = `共 ${r.n} 筆`;
   }
 
   let sheetSeq = 0;
@@ -22437,10 +22437,10 @@ window.addEventListener('resize', () => {
       const src = SPEC_SRC[sheetView] ? `<p class="spec-src">${SPEC_SRC[sheetView]}</p>` : '';
       const result = specBody(sheetView, { open: sheetOpen, filter: q });
       body.innerHTML = `<div class="spec-body">${result.html}${src}</div>`;
-      // 未篩選時隱藏計數，找不到時仍顯示 0 題或 0 條。
+      // 未篩選時隱藏計數，找不到時仍顯示「共 0 筆」。
       const count = Y('#ytSheetCount');
       count.hidden = result.count === null;
-      count.textContent = count.hidden ? '' : `${result.count} ${sheetView === 'faq' ? '題' : '條'}`;
+      count.textContent = count.hidden ? '' : `共 ${result.count} 筆`;
     }
 
     let sheetSeq = 0;
