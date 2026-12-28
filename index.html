@@ -4033,6 +4033,51 @@ if ("serviceWorker" in navigator) {
       .threshold-source-badge:not([hidden]) { padding: 1.5px 4.25px .5px 3.75px; }
     }
 
+    /* 青安三個標題保留原編號，圓圈和字面共用中心，避免不同字型的帶圈字基線不一。 */
+    @supports (mask-image: url("")) and selector(:has(*)) {
+      @media screen and (forced-colors: none) {
+        #modeYouth .yt-cap:has(> #ytShareTag) > .yt-cap-no {
+          --step-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='47.5' stroke='black' stroke-width='4' fill='none'/%3E%3Cpath d='M34 29L49 22H58V78H44V36L34 40Z'/%3E%3C/svg%3E");
+        }
+        #modeYouth .yt-cap:not(:has(> #ytShareTag)) > .yt-cap-no {
+          --step-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='47.5' stroke='black' stroke-width='4' fill='none'/%3E%3Cpath d='M29 31Q37 20 51 21Q71 21 71 38Q71 48 60 57L49 67H72V78H29V69L49 49Q57 42 57 37Q57 31 50 32Q43 32 36 40Z'/%3E%3C/svg%3E");
+        }
+        #ytRateFoldHead > .yt-cap-no {
+          --step-mark: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='47.5' stroke='black' stroke-width='4' fill='none'/%3E%3Cpath d='M30 28Q38 20 51 21Q70 21 70 36Q70 45 60 49Q72 51 72 63Q72 79 50 79Q36 79 28 72L34 62Q41 68 49 68Q58 68 58 62Q58 55 42 55V44Q56 44 56 37Q56 32 49 32Q41 32 36 37Z'/%3E%3C/svg%3E");
+        }
+        #modeYouth :is(.yt-cap, #ytRateFoldHead) > .yt-cap-no {
+          position: relative; -webkit-text-fill-color: transparent;
+        }
+        #modeYouth :is(.yt-cap, #ytRateFoldHead) > .yt-cap-no::after {
+          content: ""; position: absolute; inset: 0; margin: auto; width: .94em; height: .94em; pointer-events: none;
+          background-color: currentColor; mask: var(--step-mark) center / contain no-repeat;
+        }
+      }
+    }
+    /* 同列主標與較小的利率範圍先對齊基線，再校正小字字面。 */
+    #modeYouth #ytGenRateLabel:has(> #ytGenRateTag:not([hidden])) :is(#ytGenRateLabelMain, .yt-gen-rate-scope) {
+      align-self: baseline;
+    }
+    #modeYouth .yt-gen-rate > label .yt-gen-rate-scope { position: relative; top: -.2em; }
+    .is-app-scaled #modeYouth .yt-gen-rate > label .yt-gen-rate-scope { top: -.25em; }
+    #ytRateFoldHead .yt-arrow { transform-origin: 50% calc(50% + 1px); }
+    :is(#ytSpecSheet, #cbSpecSheet) .yt-qa-n { position: relative; top: -1px; }
+
+    /* 只分配既有的上下內距，保留膠囊尺寸及按壓範圍。 */
+    @media (hover: none) and (pointer: coarse) {
+      .mode-panel .yt-opt-tag { padding-block: 1px; }
+    }
+    @media (hover: hover) and (pointer: fine) {
+      .is-app-scaled .mode-panel .badge-lock svg { position: relative; top: -.5px; }
+      .is-app-scaled #ytRateFoldSub { position: relative; top: .7px; }
+    }
+    @media (hover: hover) and (pointer: fine) and (resolution: 1dppx) {
+      .is-app-scaled .mode-panel .gl-region-off { padding-block: 1.45px 2.55px; }
+    }
+    @media (hover: hover) and (pointer: fine) and (min-resolution: 1.25dppx) and (max-resolution: 1.5dppx) {
+      .is-app-scaled #modeYouth #ytShareTag { padding-block: 2.25px 1.75px; }
+    }
+
     /* 還原階梯利率：提示只在能懸停的滑鼠上出現，保留原本的按壓與觸控行為。 */
     @media (hover: hover) and (pointer: fine) {
       #modeYouth #ytResetSteps { border-radius: 5px; }
@@ -8023,7 +8068,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.29G";
+const APP_VERSION = "2026.12.29H";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
