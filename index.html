@@ -3986,6 +3986,9 @@ if ("serviceWorker" in navigator) {
       #ytBaseSetCard:has(.calc-field.calc-active) { padding-bottom: 14px; }
     }
 
+    /* 編輯時操作列收起，保留同等底部留白，讓說明或輸入框不貼底。 */
+    :is(#ytShareSetCard, #loanDefaultCard):has(.calc-field.calc-active) { padding-bottom: 14px; }
+
     /* 三模式表單膠囊；沿用原尺寸、換行與點擊區。 */
     .mode-panel :is(.yt-cap-max, .yt-opt-tag, .yt-fix-tag, .gl-region-off, .yt-share-tag, .bd-mini):not([hidden]) {
       display: inline-flex; align-items: center; justify-content: center; text-align: center;
@@ -4037,7 +4040,6 @@ if ("serviceWorker" in navigator) {
         color: var(--teal-dark);
         background-color: var(--teal-light);
         box-shadow: 0 0 0 4px var(--teal-light);
-        text-decoration: underline; text-underline-offset: 3px;
       }
     }
 
@@ -8021,7 +8023,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.29F";
+const APP_VERSION = "2026.12.29G";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
