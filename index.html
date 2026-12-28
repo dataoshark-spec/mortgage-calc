@@ -3672,8 +3672,7 @@ if ("serviceWorker" in navigator) {
       font-size: 10.5px; font-weight: 500; color: var(--muted);
       background: var(--input-bg); border-radius: 6px; padding: 1px 6px; line-height: 1.6;
     }
-    /* 選填按鈕與銀行鑑價標籤同色；disabled 僅控制原有操作。 */
-    .yt-cap-max.yt-opt-tag:disabled { opacity: 1; }
+
 
     /* --- 概抓總額列 --- */
 
@@ -4467,7 +4466,7 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
         </div>
       </div>
       <div class="field">
-        <label class="label-cap">寬限期<button type="button" class="yt-cap-max yt-opt-tag" id="glGraceTag" title="點一下填入該數值">選填</button></label>
+        <label class="label-cap">寬限期<span class="yt-opt-tag" id="glGraceTag">選填</span></label>
         <div class="input-box">
           <input type="text" id="grace" class="calc-field" value="" data-calc-integer="true" readonly inputmode="none" autocomplete="off">
           <span class="unit">年</span>
@@ -4768,7 +4767,7 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
           </div>
         </div>
         <div class="field">
-          <label>寬限期<button type="button" class="yt-cap-max yt-opt-tag" id="ytGraceMax" title="點一下填入該數值">選填</button></label>
+          <label>寬限期<span class="yt-opt-tag" id="ytGraceMax">選填</span></label>
           <div class="input-box">
             <input type="text" id="ytGrace" class="calc-field" value="" data-calc-integer="true" readonly inputmode="none" autocomplete="off">
             <span class="unit">年</span>
@@ -5121,7 +5120,7 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
           </div>
         </div>
         <div class="field">
-          <label class="label-cap">寬限期<button type="button" class="yt-cap-max yt-opt-tag" id="bdGraceTag" title="點一下填入該數值">選填</button></label>
+          <label class="label-cap">寬限期<span class="yt-opt-tag" id="bdGraceTag">選填</span></label>
           <div class="input-box">
             <input type="text" id="bdGrace" class="calc-field" value="" data-calc-integer="true" data-calc-max="5" readonly inputmode="none" autocomplete="off">
             <span class="unit">年</span>
@@ -7897,7 +7896,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.29A";
+const APP_VERSION = "2026.12.29B";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -11193,7 +11192,7 @@ function renderLuxRegionOpts() {
 }
 
 /* 寬限期可選上限＝「貸款年限減 1 年」與「高價住宅門檻」取嚴者；
-   getGraceMaxValue() 已把兩者合併，快捷鈕與標籤一律以它為準。
+   getGraceMaxValue() 已把兩者合併，快捷鈕以它為準。
    （舊版只看高價住宅門檻，導致年限 3 年時快捷鈕 3 仍可按，寫入未經夾制的值。） */
 function syncGraceLock() {
   syncGraceUnitFromDom();
@@ -11212,19 +11211,7 @@ function syncGraceLock() {
     b.classList.toggle('qp-off', over);
     b.title = over ? '超過可選上限 ' + capUnit : '';
   });
-  const tag = $('#glGraceTag');
-  if (tag) {
-    const unit = ' 年';
-    // 上限高過最大的快捷鈕時，它並沒有擋掉任何可選項（例如年限 30 年 → 上限 29 年），
-    // 這種數字只是雜訊，標籤就只留「選填」。
-    const maxPill = graceMaxPillValue();
-    if (isTermMissing()) { tag.textContent = '選填'; tag.disabled = true; }
-    // 上限與是否可按仍照原規則；限制另由下方說明呈現。
-    else if (capUnit <= 0) { tag.textContent = '選填'; tag.disabled = true; }
-    else if (capUnit > maxPill) { tag.textContent = '選填'; tag.disabled = true; }
-    else { tag.textContent = '選填'; tag.disabled = false; }
-  }
-  alignCapLabels($('#glTermTag'), tag);
+  alignCapLabels($('#glTermTag'), $('#glGraceTag'));
 }
 
 /* 同一列的兩個標題若高度不同（窄機上長徽章會折成兩行），把矮的補到一樣高，
@@ -11237,12 +11224,6 @@ function alignCapLabels(a, b) {
   const max = Math.max.apply(null, hs), min = Math.min.apply(null, hs);
   if (max - min < 1) return;
   labs.forEach((l) => { l.style.minHeight = max + 'px'; l.style.alignItems = 'flex-start'; });
-}
-
-// 目前單位下最大的快捷鈕值
-function graceMaxPillValue() {
-  const vals = GRACE_PILLS_YEAR;
-  return vals[vals.length - 1];
 }
 
 /* 成數徽章平時顯示默認值，觸發高價住宅門檻時改顯示上限；
@@ -17507,18 +17488,6 @@ $('#gracePills').addEventListener('click', e => {
   maybeRecalc();
 });
 
-/* 點寬限期標籤＝填入目前可選上限 */
-$('#glGraceTag').addEventListener('click', () => {
-  if ($('#glGraceTag').disabled) return;
-  if (isTermMissing()) { promptTermBeforeGrace(); return; }
-  const m = getGraceMaxValue();
-  if (!Number.isFinite(m) || m <= 0) return;
-  setCalcFieldStoredValue($('#grace'), String(m));
-  renderGracePills();
-  persistFormState();
-  maybeRecalc();
-});
-
 $('#grace').addEventListener('input', () => {
   if (isTermMissing()) {
     $('#grace').value = '';
@@ -20022,15 +19991,6 @@ updateCalcButton();
       B('#bdRatio').dispatchEvent(new Event('input', { bubbles: true }));
     });
   }
-  const gTag = B('#bdGraceTag');
-  if (gTag) {
-    gTag.addEventListener('click', () => {
-      const gMax = bdGraceMaxSelectable();
-      if (gMax <= 0) return;
-      setCalcFieldStoredValue(B('#bdGrace'), gMax);
-      B('#bdGrace').dispatchEvent(new Event('input', { bubbles: true }));
-    });
-  }
   [['#bdDtiTag', '#bdDti', 50, 'dti'], ['#bdRateTag', '#bdRate', STANDARD_LOAN_RATE, 'rate'], ['#bdTermTag', '#bdTerm', 30, 'term']]
     .forEach(([tag, field, val, key]) => {
       const t = B(tag);
@@ -20144,12 +20104,6 @@ updateCalcButton();
       b.classList.toggle('qp-off', over);
       b.title = over ? '超過可選上限 ' + gMax + ' 年' : '';
     });
-    const gt = B('#bdGraceTag');
-    if (gt) {
-      if (lock) { gt.textContent = '選填'; gt.disabled = true; }
-      else if (gMax >= 3) { gt.textContent = '選填'; gt.disabled = true; }
-      else { gt.textContent = '選填'; gt.disabled = false; }
-    }
   }
 
   function applyBdCaps(opts) {
@@ -21027,18 +20981,7 @@ window.addEventListener('resize', () => {
     // 可選上限仍由下方快捷鈕的反灰狀態與夾制邏輯把關
     const lab = Y('#ytTermMax');
     if (lab) lab.textContent = '默認 ' + getBadgeDefault('youth', 'term', GL_DEFAULT_TERM) + ' 年';
-    const gt = Y('#ytGraceMax');
-    if (gt) {
-      const mg0 = Math.max(0, Math.min(5, Math.floor(num(Y('#ytTerm'))) - 1));
-      // 與一般貸款同一條準則：上限沒擋到任何快捷鈕就不標數字
-      const pills = YA('#ytGracePills .qp').map((b) => +b.dataset.val);
-      const maxPill = pills.length ? pills[pills.length - 1] : 5;
-      if (raw(Y('#ytTerm')) === '') { gt.textContent = '選填'; gt.disabled = true; }
-      else if (mg0 <= 0) { gt.textContent = '選填'; gt.disabled = true; }
-      else if (mg0 > maxPill) { gt.textContent = '選填'; gt.disabled = true; }
-      else { gt.textContent = '選填'; gt.disabled = false; }
-      alignCapLabels(lab, gt);
-    }
+    alignCapLabels(lab, Y('#ytGraceMax'));
     const hasTerm = raw(Y('#ytTerm')) !== '';
     if (hasTerm && num(Y('#ytTerm')) > mt) setCalcFieldStoredValue(Y('#ytTerm'), mt);
     if (hasTerm && num(Y('#ytTerm')) < 1) setCalcFieldStoredValue(Y('#ytTerm'), 1);
@@ -21066,13 +21009,7 @@ window.addEventListener('resize', () => {
     setCalcFieldStoredValue(Y('#ytGenRate'), getBadgeDefault('youth', 'rate', STANDARD_LOAN_RATE));clearYouthIssue('#ytGenRate');
     onChange({target:Y('#ytGenRate')});
   });
-  Y('#ytGraceMax')?.addEventListener('click', () => {
-    const mg = Math.max(0, Math.min(5, Math.floor(num(Y('#ytTerm'))) - 1));
-    if (mg <= 0) return;
-    setCalcFieldStoredValue(Y('#ytGrace'), mg);
-    clearYouthIssue('#ytGrace');
-    onChange();
-  });
+
 
   function syncPills(sel, val, max) {
     YA(sel + ' .qp').forEach((b) => {
