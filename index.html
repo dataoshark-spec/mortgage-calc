@@ -7897,7 +7897,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.27E";
+const APP_VERSION = "2026.12.29A";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -9868,6 +9868,37 @@ document.addEventListener('focusin', e => {
   appModalRedirectingFocus = true;
   try { focusAppModal(modal); } finally { appModalRedirectingFocus = false; }
 }, true);
+
+// 桌面設定視窗：第一次 Enter 仍由內建鍵盤完成輸入，放開後才交給儲存鈕。
+// 第二次沿用按鈕原生 click，按住同一鍵產生的 repeat 不得儲存或穿透到主表。
+(() => {
+  let held = null;
+  const enter = e => e.key === 'Enter' || e.code === 'NumpadEnter';
+  document.addEventListener('keydown', e => {
+    if (!enter(e)) return;
+    if (e.repeat) {
+      if (held) { e.preventDefault(); e.stopImmediatePropagation(); }
+      return;
+    }
+    held = null;
+    if (e.isComposing || e.keyCode === 229 || e.ctrlKey || e.altKey || e.metaKey ||
+        !matchMedia('(hover: hover) and (pointer: fine)').matches) return;
+    const top = getTopAppModal();
+    if (!top) return;
+    const field = top.matches('[data-calc-backdrop]') ? calcKeyboard.inputEl : null;
+    const dlg = field ? field.closest('.yt-set') : top;
+    const save = dlg?.querySelector('button.yt-set-main');
+    if (save && (field || e.target === save)) held = { dlg, save, field };
+  }, true);
+  document.addEventListener('keyup', e => {
+    if (!held || !enter(e)) return;
+    const { dlg, save, field } = held;
+    held = null;
+    if (field && document.activeElement === document.body && getTopAppModal() === dlg &&
+        dlg.contains(field) && appModalFocusable(save)) save.focus({ preventScroll: true });
+  }, true);
+  window.addEventListener('blur', () => { held = null; });
+})();
 
 document.addEventListener('keydown', e => {
   if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
