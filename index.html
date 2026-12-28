@@ -7896,7 +7896,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.29B";
+const APP_VERSION = "2026.12.29C";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -23452,6 +23452,18 @@ window.addEventListener('resize', () => {
   const vl = Y('#ytVerLine');
   if (vl) vl.textContent = VERSION_LINE_TEXT();
 })();
+
+// 標題與說明文字不代按 label 裡的默認值按鈕，包含青安多段利率時隱藏的按鈕。
+document.querySelectorAll('.mode-panel label > button.yt-cap-max').forEach(button => {
+  button.parentElement.addEventListener('click', event => {
+    if (!button.contains(event.target)) event.preventDefault();
+  });
+});
+
+// 個評月付的「選填」只是提示，切換元／萬元仍由標題按鈕處理。
+document.querySelectorAll('#modeBurden label > [data-bd-unit-toggle] + .yt-opt-tag').forEach(hint => {
+  hint.addEventListener('click', event => event.preventDefault());
+});
 
 /* 默認值只供徽章短按帶入，不作為計算缺值或清空後的補值。 */
 function getBadgeDefault(mode, key, fallback) {
