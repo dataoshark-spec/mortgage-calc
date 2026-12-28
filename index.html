@@ -3285,6 +3285,11 @@ if ("serviceWorker" in navigator) {
       .yt-opt { padding: 8px 3px; }
     }
     /* 點一下即把該欄位填成上限值；沿用原本的徽章外觀，只加上可按的手感 */
+    /* 欄名、利率說明與選填不代替按鈕接收指標，僅保留按鈕本身的按壓及滑入效果。 */
+    .mode-panel label:has(> .yt-cap-max),
+    #modeBurden label:has(> [data-bd-unit-toggle] + .yt-opt-tag) { pointer-events: none; }
+    label > .yt-cap-max,
+    label > [data-bd-unit-toggle]:where(:has(+ .yt-opt-tag)) { pointer-events: auto; }
     .yt-cap-max {
       /* 半寬欄位放不下時整顆折到下一行，不從「上限 2 / 年」中間斷開 */
       white-space: nowrap; flex: 0 0 auto;
@@ -7896,7 +7901,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.29C";
+const APP_VERSION = "2026.12.29D";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
