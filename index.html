@@ -3396,15 +3396,32 @@ if ("serviceWorker" in navigator) {
     .gl-note[hidden] { display: none; }
     .bd-note-static { margin-top: 10px; }
     .gl-note-static { margin-top: 8px; }
-    /* 欄位標題本身就是切換鈕：外觀維持純文字，只在按下時給回饋，
-       右邊的小標仍是可點的樣子，讓「標題可以點」這件事看得出來 */
+    /* 收入期間與金額單位分開回饋，四個標題按壓時保持原色。 */
     .bd-title-btn {
       background: none; border: 0; padding: 0; margin: 0;
       font: inherit; color: inherit; cursor: pointer;
       -webkit-tap-highlight-color: transparent;
-      transition: opacity 0.12s ease;
     }
-    .bd-title-btn:active { opacity: 0.55; }
+    #modeBurden .bd-money-unit {
+      position:relative; isolation:isolate;
+    }
+    #modeBurden .bd-money-unit::before {
+      content:""; position:absolute; z-index:-1; pointer-events:none;
+      left:-6px; right:10px; top:50%; height:calc(1.5em + 4px); transform:translateY(-50%);
+      border-radius:7px; background:#e1effc; opacity:0;
+    }
+    /* 單位原有的右側內距在窄視窗由 16px 變為 12px，四周留白只貼著字。 */
+    @media (max-width:600px) {
+      #modeBurden .bd-money-unit::before { right:6px; }
+    }
+    #modeBurden.bd-unit-change .bd-money-unit { color:#205e96; }
+    #modeBurden.bd-unit-change .bd-money-unit::before { opacity:1; }
+    @media (prefers-reduced-motion:no-preference) {
+      #modeBurden .bd-money-unit { transition:color .2s ease-out; }
+      #modeBurden .bd-money-unit::before { transition:opacity .2s ease-out; }
+      #modeBurden.bd-unit-change .bd-money-unit,
+      #modeBurden.bd-unit-change .bd-money-unit::before { transition-duration:.08s; }
+    }
     .export-capture .bd-title-btn { pointer-events: none; }
     /* 月／年迷你切換：兩段都看得到，選中的用主色，未選中反灰 */
     .bd-mini-toggle {
@@ -3829,6 +3846,7 @@ if ("serviceWorker" in navigator) {
     #ytGeneralLoanBox.conditions-box > #ytGeneralLoanBody { padding: 16px 0 0; }
     #ytGeneralNotice .yt-general-notice { margin: 0 12px 24px; }
     #ytDetailSeg { margin-top: 12px; }
+    #ytDetailSeg, #ytDetailSeg button { touch-action: pan-y pinch-zoom; -webkit-user-select: none; user-select: none; }
     .yt-fold + .actions { margin-top: 24px; }
     /* 一般貸款年利率獨立在收合區之外，需自行拉開與收合區的距離 */
     .yt-fold + .yt-gen-rate { margin-top: 22px; }
@@ -4143,12 +4161,20 @@ if ("serviceWorker" in navigator) {
 
     /* 還原階梯利率：提示只在能懸停的滑鼠上出現，保留原本的按壓與觸控行為。 */
     @media (hover: hover) and (pointer: fine) {
-      #modeYouth #ytResetSteps { border-radius: 5px; }
-      #modeYouth #ytResetSteps:hover {
-        color: var(--teal-dark);
-        background-color: var(--teal-light);
-        box-shadow: 0 0 0 4px var(--teal-light);
-      }
+      #modeYouth #ytResetSteps:hover { color: var(--teal-dark); }
+      #modeYouth #ytResetSteps:hover .yt-reset-symbol { background: var(--teal); color: #fff; }
+      #modeYouth #ytResetSteps:hover svg { transform: rotate(55deg); }
+    }
+    #ytResetSteps[hidden] { display:none; }
+    #ytResetSteps .yt-reset-symbol {
+      display:inline-grid;place-items:center;width:1.42em;height:1.42em;
+      border-radius:50%;vertical-align:middle;pointer-events:none;
+    }
+    #ytResetSteps svg { width:1.06em;height:1.06em; }
+    #ytResetSteps .yt-reset-action { pointer-events:none; }
+    @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
+      #ytResetSteps .yt-reset-symbol { transition:color .15s,background-color .15s; }
+      #ytResetSteps svg { transition:transform .23s ease; }
     }
 
     /* I：基準利率視窗比照持買比率外觀；保留原 yt-set 鍵盤顯示條件。 */
@@ -4417,7 +4443,8 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
 }
 </style>
 <style>
-/* 還款方式說明：只調整此視窗的位置與可用高度。 */
+/* 還款方式與換算年利率說明使用可見視窗中心。 */
+#appAlert.app-alert-apr-info .app-alert-card,
 #appAlert.app-alert-method-info .app-alert-card {
   top: var(--loan-missing-center-y, 50%);
   bottom: auto;
@@ -5098,8 +5125,8 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
                 <div class="input-box"><input type="text" id="ytR5" class="calc-field" value="" readonly inputmode="none" autocomplete="off"><span class="unit">%</span></div>
               </div>
             </div>
-            <p class="yt-note" id="ytStepsNote">這五格由上方基準利率自動算出，平常不用動。若銀行報給你的數字不同，可直接改任何一格；<em>只要變更上方基準利率，五格就會全部重新自動計算</em>，按下面的按鈕也可隨時全部還原。</p>
-            <button type="button" class="btn-add yt-reset-steps" id="ytResetSteps">點擊 ↻ 全部還原成自動計算</button>
+            <p class="yt-note" id="ytStepsNote">這五格由上方基準利率自動算出，平常不用動。若銀行報給你的數字不同，可直接改任何一格；<em>只要變更上方基準利率，五格就會全部重新自動計算</em>。</p>
+            <button type="button" class="btn-add yt-reset-steps" id="ytResetSteps" hidden>點擊 <span aria-hidden="true" class="yt-reset-symbol"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v5h-5M20 10a8 8 0 1 0-1.5 7.1"/></svg></span> <span class="yt-reset-action">全部還原成自動計算</span></button>
           </div>
         </div>
       </div>
@@ -5291,7 +5318,7 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
           </label>
           <div class="input-box">
             <input type="text" id="bdIncome" class="calc-field" value="" data-calc-integer="true" data-calc-max="99999999" readonly inputmode="none" autocomplete="off">
-            <span class="unit" id="bdIncomeUnit">元</span>
+            <span class="unit bd-money-unit" id="bdIncomeUnit">元</span>
           </div>
         </div>
         <div class="field">
@@ -5301,7 +5328,7 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
           </label>
           <div class="input-box">
             <input type="text" id="bdDebt" class="calc-field" value="" data-calc-integer="true" data-calc-max="99999999" readonly inputmode="none" autocomplete="off">
-            <span class="unit" id="bdDebtUnit">元</span>
+            <span class="unit bd-money-unit" id="bdDebtUnit">元</span>
           </div>
         </div>
         <div class="field">
@@ -5311,7 +5338,7 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
           </label>
           <div class="input-box">
             <input type="text" id="bdWilling" class="calc-field" value="" data-calc-integer="true" data-calc-max="99999999" readonly inputmode="none" autocomplete="off">
-            <span class="unit" id="bdWillingUnit">元</span>
+            <span class="unit bd-money-unit" id="bdWillingUnit">元</span>
           </div>
         </div>
         <div class="field">
@@ -5321,7 +5348,7 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
           </label>
           <div class="input-box">
             <input type="text" id="bdHelp" class="calc-field" value="" data-calc-integer="true" data-calc-max="99999999" readonly inputmode="none" autocomplete="off">
-            <span class="unit" id="bdHelpUnit">元</span>
+            <span class="unit bd-money-unit" id="bdHelpUnit">元</span>
           </div>
         </div>
       </div>
@@ -8129,7 +8156,7 @@ function createThresholdUI() {
   });
   root.loanStartupStorage.begin();
 })(window);
-// 震動是附加回饋，永遠不攔截事件或等待裝置；每次實際觸控只認領一次。
+// 震動是附加回饋，永遠不攔截事件或等待裝置；普通點擊只認領一次，跨鍵與完成標記依實際狀態變化回饋。
 const loanHaptics = (() => {
   let mobile = false;
   try {
@@ -8170,6 +8197,14 @@ const loanHaptics = (() => {
   }
   return {
     mobile, capture,
+    step(e, ms) {
+      // 只有已切換的分頁、十字放手新增標記可在同一次接觸中再次回饋。
+      if (!contact || e.pointerType !== 'touch' || !e.isPrimary || !e.isTrusted ||
+          contact.id !== e.pointerId || contact.lastStep === e || document.hidden) return;
+      contact.lastStep = e;
+      contact.used = true;
+      if (performance.now() >= warningUntil) vibrate(ms);
+    },
     captureGesture: ms => capture(ms, contact),
     tap: ms => send(current(), ms),
     gesture: ms => send(contact, ms),
@@ -8191,7 +8226,7 @@ const loanHaptics = (() => {
 
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.29N";
+const APP_VERSION = "2026.12.29O";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -10308,7 +10343,7 @@ function syncAprExportDisplay() {
 }
 
 function showAprInfo() {
-  showAppAlert(APR_INFO_HTML, null, { html: true, kind: 'info' });
+  showAppAlert(APR_INFO_HTML, null, { html: true, kind: 'info', variant: 'apr-info' });
 }
 
 /* 兩種還款方式差異說明：三個面板共用同一份內容 */
@@ -10336,6 +10371,7 @@ function showAppAlert(message, onClose, opts) {
   cancelMissingFieldGuide();
   backdrop.classList.toggle('app-alert-warning', opts.kind !== 'info');
   backdrop.classList.toggle('app-alert-method-info', opts.variant === 'method-info');
+  backdrop.classList.toggle('app-alert-apr-info', opts.variant === 'apr-info');
   backdrop.classList.toggle('app-alert-bd-budget', opts.variant === 'bd-budget-zero');
   backdrop.classList.toggle('app-alert-temporary', opts.variant === 'temporary-startup');
   if (opts.requireConfirmation) backdrop.dataset.requireConfirmation = '1';
@@ -10355,6 +10391,7 @@ function showAppAlert(message, onClose, opts) {
   beginAppModalOpen(backdrop, closeAppAlert);
   backdrop.classList.add('show');
   loanNotifications.updatePosition();
+  if (opts.variant === 'apr-info') textEl.scrollTop = 0;
   if (loanHaptics.mobile) {
     if (opts.variant !== 'temporary-startup') loanHaptics.alert(opts.kind === 'info');
   } else
@@ -15853,7 +15890,9 @@ function showImageExportProgress(job, text) {
       const label = document.createElement('span'); label.setAttribute('role', 'status'); label.setAttribute('aria-live', 'polite');
       const cancel = document.createElement('button'); cancel.type = 'button'; cancel.textContent = '取消製作';
       cancel.addEventListener('click', () => {
+        if (job.cancelled) return;
         job.cancelled = true;
+        loanHaptics.tap(8);
         job.progressNodes.forEach(node => { node.firstChild.textContent = '正在取消…'; node.lastChild.disabled = true; fitImageExportProgressLabel(node); });
         loanNotifications.schedulePosition();
       });
@@ -20385,8 +20424,16 @@ updateCalcButton();
     onChange();
   }
   // 四格的標題與右邊小標都能切；不論從哪一格點，四格一起換算
+  const unitPanel = document.getElementById('modeBurden');
+  let unitHintTimer;
+  function highlightIncomeUnits() {
+    clearTimeout(unitHintTimer);
+    unitPanel.classList.add('bd-unit-change');
+    unitHintTimer = setTimeout(() => unitPanel.classList.remove('bd-unit-change'), 480);
+  }
   document.querySelectorAll('#modeBurden [data-bd-unit-toggle]').forEach((b) => {
     b.addEventListener('click', toggleIncomeUnit);
+    b.addEventListener('click', highlightIncomeUnits);
   });
   const PILL_TARGET = { '#bdDtiPills': '#bdDti', '#bdTermPills': '#bdTerm', '#bdGracePills': '#bdGrace' };
   Object.keys(PILL_TARGET).forEach((box) => {
@@ -21032,7 +21079,7 @@ updateCalcButton();
       g.mode = button.dataset.mode;
       if (g.trusted) appStorage.markModeDragAction(e);
       applyMode(g.mode);
-      if (g.trusted && e.pointerType === 'touch') loanHaptics.gesture(8);
+      if (g.trusted && e.pointerType === 'touch' && document.body.dataset.mode === g.mode) loanHaptics.step(e, 8);
     }, { passive: false, capture: true });
     document.addEventListener('pointerup', e => {
       pointers.delete(e.pointerId);
@@ -21341,17 +21388,27 @@ window.addEventListener('resize', () => {
     const note = Y('#ytStepsNote');
     if (note) {
       note.innerHTML = cnt === 1
-        ? '這一格由上方基準利率自動算出，平常不用動。若銀行報給你的數字不同，可直接修改；<em>只要變更上方基準利率，這格就會重新自動計算</em>，按下面的按鈕也可隨時還原。'
+        ? '這一格由上方基準利率自動算出，平常不用動。若銀行報給你的數字不同，可直接修改；<em>只要變更上方基準利率，這格就會重新自動計算</em>。'
         : '這' + STEP_CELL_CN[cnt - 1] + '格由上方基準利率自動算出，平常不用動。若銀行報給你的數字不同，可直接改任何一格；<em>只要變更上方基準利率，'
-          + STEP_CELL_CN[cnt - 1] + '格就會全部重新自動計算</em>，按下面的按鈕也可隨時全部還原。';
+          + STEP_CELL_CN[cnt - 1] + '格就會全部重新自動計算</em>。';
     }
-    const rb = Y('#ytResetSteps');
-    if (rb) rb.textContent = cnt === 1 ? '點擊 ↻ 還原成自動計算' : '點擊 ↻ 全部還原成自動計算';
+    const resetText = Y('#ytResetSteps .yt-reset-action');
+    const action = cnt === 1 ? '還原成自動計算' : '全部還原成自動計算';
+    if (resetText && resetText.textContent !== action) resetText.textContent = action;
     const bn = Y('#ytBaseSetNote');
     if (bn) bn.innerHTML = '按上方 <em>清空數值</em> 之後，基準利率會自動帶回這裡設定的數值，不必每次重打；' + stepsTitleOf(cnt) + '也會一併重新自動計算。';
     return cnt;
   }
 
+  // 已套用的自訂值或手動清空的階梯才有還原需求。保留因縮短年限暫時隱藏的資料。
+  function syncStepRestore() {
+    const button = Y('#ytResetSteps');
+    if (!button) return;
+    const count = visibleStepCount();
+    button.hidden = raw(Y('#ytBase')) === '' || !STEP_IDS.some((id, i) =>
+      (i < count || (i === 4 && ytShowComparisonRate)) &&
+      (stepsTouched[i] || raw(Y(id)) === '' || own(ytIssues,id)));
+  }
   function derivedSteps(base) { return SUBSIDY.map((s) => Math.round((base + SPREAD - s) * 1000) / 1000); }
   function syncSteps(force, preserveStored = false) {
     // 啟動、還原、清空回填都會經過這裡；同步記下目前基準值，
@@ -21393,6 +21450,7 @@ window.addEventListener('resize', () => {
       }
     }
     YA('#ytSteps .yt-step').forEach((el, i) => el.classList.toggle('edited', !!stepsTouched[i]));
+    syncStepRestore();
   }
   function currentSteps() { return STEP_IDS.map((id) => num(Y(id))); }
   /* 貸款組成裡的利率摘要：只講實際走得到的頭尾兩段，年限 1～3 年只有一段 */
@@ -22125,11 +22183,11 @@ window.addEventListener('resize', () => {
     const delta = target.getBoundingClientRect().top - anchor.top;
     if (Math.abs(delta) > 0.5) window.scrollTo({ left: window.scrollX, top: Math.max(0, window.scrollY + delta), behavior: 'instant' });
   }
-  function switchYouthDetailSource(next) {
+  function switchYouthDetailSource(next, drag = null) {
     if (!youthDetailNavigationReady() || next === detailSrc || !youthDetailAvailableSources().includes(next)) return false;
     rememberYouthDetailOpenYears();
     const anchor = captureYouthDetailAnchor();
-    cancelYouthDetailGesture();
+    if (!drag || drag !== ytDetailGesture) cancelYouthDetailGesture();
     detailSrc = next;
     renderDetail();
     restoreYouthDetailAnchor(anchor);
@@ -22151,7 +22209,69 @@ window.addEventListener('resize', () => {
   }
   function bindYouthDetailNavigation() {
     const accordion = Y('#ytYearAccordion'), tabs = Y('#ytDetailSeg');
-    const roots = [accordion, tabs];
+    // 按鈕列拖到哪一鍵就切到哪一筆。下方明細保留放手後左右翻頁，兩者不共用同一次滑動。
+    const roots = window.PointerEvent ? [accordion] : [accordion, tabs];
+    if (window.PointerEvent) {
+      const buttons = Array.from(tabs.querySelectorAll('button[data-yt-src]'));
+      let blockTabClick = false, tabHorizontal = false;
+      document.addEventListener('pointerdown', e => {
+        tabHorizontal = false;
+        if (ytDetailGesture?.bar) { blockTabClick = true; cancelYouthDetailGesture(); return; }
+        if (!tabs.contains(e.target)) return;
+        blockTabClick = !e.isPrimary;
+        ytDetailClickGuardUntil = 0;
+        const start = e.target.closest('button[data-yt-src]');
+        if (!e.isPrimary || e.button !== 0 || !start ||
+            e.clientX <= 20 || e.clientX >= window.innerWidth - 20 ||
+            !youthDetailNavigationReady() || youthDetailHasSelection()) return;
+        ytDetailGesture = { bar:true, id:e.pointerId, x:e.clientX, y:e.clientY, horizontal:false,
+          snapshot:last, source:detailSrc, over:start, scrollY:window.scrollY };
+      }, true);
+      document.addEventListener('pointermove', e => {
+        const g = ytDetailGesture;
+        if (!g?.bar || e.pointerId !== g.id) return;
+        if (last !== g.snapshot || detailSrc !== g.source || Math.abs(window.scrollY - g.scrollY) > 2 ||
+            (e.pointerType === 'mouse' && !(e.buttons & 1))) { blockTabClick = true; cancelYouthDetailGesture(); return; }
+        if (!g.horizontal) {
+          const dx = Math.abs(e.clientX - g.x), dy = Math.abs(e.clientY - g.y);
+          if (Math.max(dx, dy) < 8) return;
+          blockTabClick = true;
+          if (dy >= dx) { cancelYouthDetailGesture(); return; }
+          if (dx < dy * 1.4) return;
+          g.horizontal = tabHorizontal = true;
+          try { tabs.setPointerCapture(g.id); } catch (_) {}
+        }
+        const inside = element => {
+          const r = element.getBoundingClientRect();
+          return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+        };
+        if (!inside(tabs)) { cancelYouthDetailGesture(); return; }
+        if (e.cancelable) e.preventDefault();
+        const target = buttons.find(b => !b.disabled && inside(b));
+        if (!target || target === g.over) return;
+        g.over = target;
+        if (target.dataset.ytSrc === detailSrc) return;
+        if (youthDetailHasSelection() || !switchYouthDetailSource(target.dataset.ytSrc, g)) {
+          cancelYouthDetailGesture(); return;
+        }
+        g.source = detailSrc;
+        g.scrollY = window.scrollY;
+        if (e.isTrusted && e.pointerType === 'touch') loanHaptics.step(e, 8);
+      }, { passive:false, capture:true });
+      // 取消橫向拖移的原生慣性手勢，避免瀏覽器吞掉放開後的下一次點擊。
+      tabs.addEventListener('touchmove', e => {
+        if (tabHorizontal && e.touches.length === 1 && e.cancelable) e.preventDefault();
+      }, { passive:false });
+      document.addEventListener('pointerup', e => {
+        if (ytDetailGesture?.bar && e.pointerId === ytDetailGesture.id) cancelYouthDetailGesture();
+      }, true);
+      tabs.addEventListener('lostpointercapture', e => {
+        if (e.target === tabs && ytDetailGesture?.bar && ytDetailGesture.id === e.pointerId) cancelYouthDetailGesture();
+      });
+      tabs.addEventListener('click', e => {
+        if (blockTabClick && e.detail !== 0) { e.preventDefault(); e.stopImmediatePropagation(); }
+      }, true);
+    }
     const touchOf = (list, id) => Array.from(list).find(t => t.identifier === id);
     function begin(e) {
       cancelYouthDetailGesture();
@@ -23368,7 +23488,7 @@ window.addEventListener('resize', () => {
     });
   })();
 
-  Y('#ytAprInfoBtn')?.addEventListener('click', () => showAppAlert(APR_INFO_HTML_YT, null, { html: true, kind: 'info' }));
+  Y('#ytAprInfoBtn')?.addEventListener('click', () => showAppAlert(APR_INFO_HTML_YT, null, { html: true, kind: 'info', variant: 'apr-info' }));
   /* 不含利率的基本必填。利率是否必要，要等貸款組成算出來才知道，
      見 requiredRateFields()。 */
   const REQUIRED = [
@@ -23515,7 +23635,7 @@ window.addEventListener('resize', () => {
   }
   function ytRevealMissing(el) {
     if (!el) return;
-    if(el===Y('#ytR5')){ytShowComparisonRate=true;syncStepScope();}
+    if(el===Y('#ytR5')){ytShowComparisonRate=true;syncStepScope();syncStepRestore();}
     const fold = el.closest('.yt-fold');
     if (fold && !fold.classList.contains('open')) {
       fold.classList.add('open');
@@ -23579,7 +23699,7 @@ window.addEventListener('resize', () => {
       const issues = ytCalcAlertIssues(miss);
       showAppAlert(buildCalcMissingAlertHtml(issues), () => ytRevealMissing(miss.el), { html: true,
         onMissingConfirm: () => revealMissingFormFields(issues, 'youth', fields => {
-          if (fields.includes(Y('#ytR5'))) { ytShowComparisonRate = true; syncStepScope(); }
+          if (fields.includes(Y('#ytR5'))) { ytShowComparisonRate = true; syncStepScope(); syncStepRestore(); }
         }) });
       return;
     }
@@ -24642,11 +24762,13 @@ function quickTablePayment(rateIndex, years, rounding) {
     if (shortTap && marked && tap.firstRelease != null &&
         tap.releasedAt - tap.firstRelease <= CELL_DOUBLE_TAP_MS) {
       // 第二下已放手。先以現有金框開窗，再只撤回第一下新增的標記。
-      openAmount(button, {type:'touch', id:null});
+      // 第一下已即時回饋，雙點開窗不再震；不同格快速連點仍各自回饋。
+      openAmount(button, {type:'touch', id:null, markFeedback:true});
       if (quote?.cell === button) setCellMark(button, false);
       return;
     }
     setCellMark(button, !marked);
+    loanHaptics.tap(marked ? 8 : 12);
     if (shortTap && !marked) firstCellTap = tap;
   });
   // 彈窗打開後，手指仍屬於原表格。阻止放手時合成的 mousedown 奪走輸入焦點。
@@ -24828,7 +24950,7 @@ function quickTablePayment(rateIndex, years, rounding) {
       closeAmount();
     });
     updateAmount();placeAmount();amountDialog.classList.add('show');
-    if (press.type === 'touch') loanHaptics.gesture(12);
+    if (press.type === 'touch' && !press.markFeedback) loanHaptics.gesture(12);
     amountDialog.querySelector('.amt-card').scrollTop=0;
     if (loanInput.readOnly) closeAmountButton.focus({preventScroll:true});
     else {
@@ -25032,7 +25154,9 @@ function quickTablePayment(rateIndex, years, rounding) {
       endFrame(); contact=null;
       // 放手時直接標記落點並結束預覽，不讓十字停在金框上。
       clearAxes(Number(target.dataset.qtGroup));
+      const added = target.getAttribute('aria-pressed') !== 'true';
       setCellMark(target,true);
+      if (added && g.type === 'touch') loanHaptics.step(e, 8);
       clearLens();
       status.textContent = target.getAttribute('aria-label').split('，點選')[0] + '，已標記，再點一次取消標記';
       return;
