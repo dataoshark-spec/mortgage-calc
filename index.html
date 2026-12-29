@@ -4078,6 +4078,33 @@ if ("serviceWorker" in navigator) {
       .is-app-scaled #modeYouth #ytShareTag { padding-block: 2.25px 1.75px; }
     }
 
+    /* 只縮小欄位旁的底色。保留原本的字級、行高、換行和整顆按鈕的點擊範圍。 */
+    @media screen and (forced-colors: none) {
+      .mode-panel label > :is(.yt-opt-tag, .yt-fix-tag, .yt-cap-max) {
+        position: relative; isolation: isolate; background-color: transparent;
+      }
+      .mode-panel label > :is(.yt-opt-tag, .yt-fix-tag, .yt-cap-max)::before {
+        content: ""; position: absolute; inset: .75px 0;
+        z-index: -1; pointer-events: none; border-radius: inherit;
+        background-color: var(--input-bg);
+      }
+      .mode-panel label > .yt-fix-tag::before { background-color: #ececec; }
+      .mode-panel label > .yt-cap-max::before { background-color: var(--teal-light); }
+      @media (hover: hover) and (pointer: fine) and (min-resolution: 1.1dppx) {
+        .is-app-scaled .mode-panel label > :is(.yt-opt-tag, .yt-cap-max) { padding-block: 1.3px .7px; }
+        .is-app-scaled .mode-panel label > :is(.yt-opt-tag, .yt-cap-max)::before { inset-block: 1.15px .35px; }
+      }
+      @media (hover: none) and (pointer: coarse) {
+        .mode-panel label > :is(.yt-fix-tag, .yt-cap-max)::before {
+          inset-block: 1px .5px;
+        }
+        /* 由中心縮放灰底，避免上下邊界分別取整。文字及標題不縮放。 */
+        .mode-panel label > .yt-opt-tag::before {
+          inset-block: 0; transform: translateY(.3px) scaleY(.92);
+        }
+      }
+    }
+
     /* 還原階梯利率：提示只在能懸停的滑鼠上出現，保留原本的按壓與觸控行為。 */
     @media (hover: hover) and (pointer: fine) {
       #modeYouth #ytResetSteps { border-radius: 5px; }
@@ -8068,7 +8095,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.29H";
+const APP_VERSION = "2026.12.29I";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
