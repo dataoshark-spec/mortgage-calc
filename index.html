@@ -8129,9 +8129,63 @@ function createThresholdUI() {
   });
   root.loanStartupStorage.begin();
 })(window);
+// 震動是附加回饋，永遠不攔截事件或等待裝置；每次實際觸控只認領一次。
+const loanHaptics = (() => {
+  let mobile = false;
+  try {
+    mobile = (navigator.userAgentData?.mobile === true ||
+      /Android|iPhone|iPad|iPod|Windows Phone|Mobile/i.test(navigator.userAgent)) &&
+      typeof navigator.vibrate === 'function';
+  } catch {}
+  let contact = null, click = null, warningUntil = 0;
+  const nothing = () => {};
+  const clear = () => { contact = click = null; };
+  if (mobile) {
+    const opt = { capture: true, passive: true };
+    window.addEventListener('pointerdown', e => {
+      if (!e.isTrusted) return;
+      clear();
+      if (e.pointerType === 'touch' && e.isPrimary) contact = { id:e.pointerId, used:false };
+    }, opt);
+    window.addEventListener('click', e => {
+      if (!e.isTrusted) return;
+      click = contact && e.detail > 0 && (e.pointerType === 'touch' ||
+        (!e.pointerType && e.sourceCapabilities?.firesTouchEvents)) ? e : null;
+    }, opt);
+    window.addEventListener('keydown', clear, opt);
+    window.addEventListener('pagehide', clear, opt);
+    window.addEventListener('blur', clear, { passive:true });
+    document.addEventListener('visibilitychange', clear, opt);
+  }
+  function vibrate(value) { try { navigator.vibrate(value); } catch {} }
+  function send(token, ms) {
+    if (!token || token !== contact || token.used || document.hidden) return;
+    token.used = true;
+    if (performance.now() >= warningUntil) vibrate(ms);
+  }
+  // 只在原生觸控點擊處理中接受，包括同步轉交給另一按鈕的點擊。
+  const current = () => click?.eventPhase ? contact : null;
+  function capture(ms, token = current()) {
+    return token && !token.used ? () => send(token, ms) : nothing;
+  }
+  return {
+    mobile, capture,
+    captureGesture: ms => capture(ms, contact),
+    tap: ms => send(current(), ms),
+    gesture: ms => send(contact, ms),
+    alert(info) {
+      if (info) { send(current(), 8); return; }
+      if (document.hidden || contact?.used || performance.now() < warningUntil) return;
+      if (contact) contact.used = true;
+      warningUntil = performance.now() + 110;
+      vibrate([30, 50, 30]);
+    }
+  };
+})();
+
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.29L";
+const APP_VERSION = "2026.12.29M";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -9145,6 +9199,7 @@ function setPeriodUnit(u) {
   renderPeriodLines();
   if (typeof window.__ytRenderPeriod === 'function') window.__ytRenderPeriod();
   if (typeof window.__bdRenderPeriod === 'function') window.__bdRenderPeriod();
+  loanHaptics.tap(8);
 }
 let lastPeriodGroups = null;    // 快取分組結果，切換單位時只重繪表格，不會吃到尚未試算的輸入
 let rateSegments = [{ from: 1, to: 0, rate: '' }];
@@ -9762,6 +9817,7 @@ function badgeLockBlocked() {
     const next = !loadBadgeLock(mode);
     saveBadgeLock(mode, next);
     syncBadgeLock();
+    if (btn.getAttribute('aria-pressed') === String(next)) loanHaptics.tap(12);
     // 綠＝比較安全的狀態：鎖上是保護，解除才是有風險的那一邊
     showToast('', { html: toastLines(
       (next ? tOk('已鎖定') : tNo('已解除鎖定')) + ' 審查開關'
@@ -9801,6 +9857,7 @@ function showToast(msg, opts) {
     return;
   }
   if (storageSuccess && appStorage.hasFailure()) return;
+  if (opts.onSaved && !appStorage.temporary) opts.onSaved();
   const toast = $('#toast');
   bindToastHold(toast);
   const showing = toast.classList.contains('show');
@@ -10292,6 +10349,7 @@ function showAppAlert(message, onClose, opts) {
   beginAppModalOpen(backdrop, closeAppAlert);
   backdrop.classList.add('show');
   loanNotifications.updatePosition();
+  if (loanHaptics.mobile) loanHaptics.alert(opts.kind === 'info'); else
   try { if (navigator.vibrate) navigator.vibrate([30, 50, 30]); } catch {}
   $('#appAlertBtn')?.focus({ preventScroll: true });
 }
@@ -10707,6 +10765,7 @@ function enterClearedState(opts) {
   if (hadContent) {
     clearSnapshot = captureFormState();
     clearPositions.set('general', captureClearPosition());
+    loanHaptics.tap(20);
   }
   persistClearSnapshot();
 
@@ -10855,6 +10914,11 @@ await thresholdSettings.init({
     }
   }
 });
+function settingDraftState(dlg) {
+  return JSON.stringify(Array.from(dlg.querySelectorAll('input, .threshold-source-badge'), el =>
+    el.matches('input') ? [el.value, el.placeholder, el.getAttribute('aria-invalid')] : el.hidden));
+}
+
 function bindThresholdDialog(group,dlg){
   return thresholdSettings.wire({group,dlg,
     readRaw:el=>el.classList.contains('calc-field')?getCalcFieldRawString(el):el.value.trim(),
@@ -11482,17 +11546,23 @@ function updateLuxCapBadges() {
 function bindCapBadgeFill() {
   const rb = $('#glRatioMax');
   if (rb) rb.addEventListener('click', () => {
+    const beforeBadge = getCalcFieldNumeric($('#ratio'));
     setCalcFieldStoredValue($('#ratio'), glRatioBadgeValue());
     $('#ratio').dispatchEvent(new Event('input', { bubbles: true }));
+    if (beforeBadge !== getCalcFieldNumeric($('#ratio'))) loanHaptics.tap(12);
   });
   const tb = $('#glTermTag');
   if (tb) tb.addEventListener('click', () => {
+    const beforeBadge = getCalcFieldNumeric($('#term'));
     setCalcFieldStoredValue($('#term'), getBadgeDefault('general', 'term', GL_DEFAULT_TERM));
     $('#term').dispatchEvent(new Event('input', { bubbles: true }));
+    if (beforeBadge !== getCalcFieldNumeric($('#term'))) loanHaptics.tap(12);
   });
   $('#glRateTag')?.addEventListener('click', () => {
+    const beforeBadge = getCalcFieldNumeric($('#rate'));
     setCalcFieldStoredValue($('#rate'), getBadgeDefault('general', 'rate', STANDARD_LOAN_RATE));
     $('#rate').dispatchEvent(new Event('input', { bubbles: true }));
+    if (beforeBadge !== getCalcFieldNumeric($('#rate'))) loanHaptics.tap(12);
   });
 }
 
@@ -12295,6 +12365,7 @@ function toggleTotalAmountUnit() {
   totalAmountUnit = totalAmountUnit === 'yuan' ? 'wan' : 'yuan';
   saveTotalAmountUnit();
   renderTotalAmount(getLoanYuan());
+  loanHaptics.tap(8);
 }
 
 function initTotalAmountToggle() {
@@ -12392,6 +12463,7 @@ const calcKeyboard = {
 };
 
 function calcHaptic(key) {
+  if (loanHaptics.mobile) { loanHaptics.tap(['=', 'C', 'DONE'].includes(key) ? 20 : ['+', '-', '*', '/', '%', 'BACK'].includes(key) ? 12 : 8); return; }
   try {
     if (!navigator.vibrate) return;
     if (key === '=' || key === 'C' || key === 'DONE') navigator.vibrate(20);
@@ -12798,7 +12870,7 @@ function detachCalcKeyListener() {
 
 function calcPress(key) {
   calcFlashButton(key);
-  calcHaptic(key);
+  if (!loanHaptics.mobile) calcHaptic(key);
   // 被整數政策忽略的鍵不改 exprFull 或原值取代狀態。
   if (key === '.' && calcKeyboard.integerOnly) return;
   let cur = calcKeyboard.expr || '';
@@ -12810,6 +12882,7 @@ function calcPress(key) {
     calcKeyboard.exactHead = null;
     calcKeyboard.pristine = false;
     calcUpdateDisplay();
+    if (loanHaptics.mobile && (cur)) calcHaptic(key);
     return;
   }
   if (key === 'BACK') {
@@ -12830,6 +12903,7 @@ function calcPress(key) {
     calcKeyboard.exprFull = null;
     calcKeyboard.pristine = false;
     calcUpdateDisplay();
+    if (loanHaptics.mobile && (cur)) calcHaptic(key);
     return;
   }
   if (key === '=') {
@@ -12872,6 +12946,7 @@ function calcPress(key) {
     }
     calcKeyboard.pristine = false;
     calcUpdateDisplay();
+    if (loanHaptics.mobile && (exactVal !== null || result !== null)) calcHaptic(key);
     return;
   }
   if (key === '%') {
@@ -12925,6 +13000,7 @@ function calcPress(key) {
       }
     }
     calcUpdateDisplay();
+    if (loanHaptics.mobile && (calcKeyboard.exprFull != null)) calcHaptic(key);
     return;
   }
   if (['+', '-', '*', '/'].includes(key)) {
@@ -12945,6 +13021,7 @@ function calcPress(key) {
       calcKeyboard.expr = cur + key;
     }
     calcUpdateDisplay();
+    if (loanHaptics.mobile && (calcKeyboard.expr !== cur)) calcHaptic(key);
     return;
   }
   const startFresh = calcKeyboard.pristine;
@@ -12957,6 +13034,7 @@ function calcPress(key) {
     calcTouchExactHead(base);
     calcKeyboard.expr = lastNum === '' ? base + '0.' : base + '.';
     calcUpdateDisplay();
+    if (loanHaptics.mobile) calcHaptic(key);
     return;
   }
   const lastNum = (base.match(/[0-9.]*$/) || [''])[0];
@@ -12976,6 +13054,7 @@ function calcPress(key) {
     calcKeyboard.expr = base + key;
   }
   calcUpdateDisplay();
+  if (loanHaptics.mobile) calcHaptic(key);
 }
 
 function bindCalcKeyboardSwipeDismiss(backdrop) {
@@ -15601,6 +15680,7 @@ async function withExportLock(task, busyMsg, activeBtn, busyLabel) {
   if (activeBtn && busyLabel) setExportBtnBusy(activeBtn, busyLabel);
   syncExportFormatButtons();
   const busyNotice = beginExportBusyNotice(busyMsg);
+  loanHaptics.tap(12);
   try {
     await task(context);
   } catch (err) {
@@ -16062,6 +16142,7 @@ async function downloadPreparedExportImages(state, index) {
       // Preserve the direct click for the first browser download request.
       downloadPreparedExportImage(request.file);
       job.sent++;
+      if (job.sent === 1) loanHaptics.tap(12);
       state.requestedIndices.add(request.index);
       setExportFilesStatus(state, requests.length === 1
         ? '已送出單張下載請求'
@@ -16107,7 +16188,9 @@ async function sharePreparedExportImages(state, index) {
   state.busy = true; setPreparedExportButtonsBusy(state, true);
   try {
     // Called directly from the ready button, while this click is still active.
-    await navigator.share({ files, title: state.context.title, text: state.context.text });
+    const sharing = navigator.share({ files, title: state.context.title, text: state.context.text });
+    loanHaptics.tap(12);
+    await sharing;
     setExportFilesStatus(state, '已交由系統分享。圖片仍可再次分享或下載。');
   } catch (error) {
     setExportFilesStatus(state, error?.name === 'AbortError' ? '分享未完成或已取消。圖片仍可再次分享或下載。' : '分享未完成，請重試或改用下載。');
@@ -17259,6 +17342,7 @@ function refreshYearDetails(box, byYear, format, source, openYears) {
       next.firstElementChild.addEventListener('click', () => {
         if (!next.classList.contains('open')) ensureYearTable(next);
         next.classList.toggle('open');
+        loanHaptics.tap(8);
       });
       if (item) item.replaceWith(next);
       else box.appendChild(next);
@@ -17349,6 +17433,7 @@ function tryAddRateSegment() {
   const rates = rateSegments.map((s) => String(s.rate ?? ''));
   rates.push(rates[rates.length - 1] ?? '');
   rebuildRateSegmentsFromSplits(buildEvenRateSplits(nextCount, total), rates, total);
+  if (rateSegments.length === nextCount) loanHaptics.tap(12);
   renderRateRows();
   maybeRecalc();
 }
@@ -17419,6 +17504,7 @@ function renderRateRows() {
       const total = getTotalMonths();
       const idx = +btn.dataset.rm;
       const removed = rateSegments.splice(idx, 1)[0];
+      if (removed) loanHaptics.tap(12);
       if (rateSegments[idx]) {
         rateSegments[idx].from = removed.from;
       } else if (rateSegments[idx - 1]) {
@@ -17494,7 +17580,7 @@ $('#glRegionOff') && $('#glRegionOff').addEventListener('click', () => {
     showToast('', { hint: true, hintHtml: hintLines('請先於「高價住宅」', '齒輪內設定 ' + tEm('至少1組'), '（高價住宅門檻設定）') });
     return;
   }
-  luxOn = !luxOn;
+  luxOn = !luxOn; loanHaptics.tap(12);
   luxOnIssue = null;
   saveLuxOn(luxOn);
   applyCapsWithFlash();
@@ -17506,7 +17592,9 @@ $('#glRegionOff') && $('#glRegionOff').addEventListener('click', () => {
 $('#glHhOpts') && $('#glHhOpts').addEventListener('click', (e) => {
   const b = e.target.closest('[data-gl-hh]');
   if (!b) return;
+  const choiceChanged = hhSel !== Number(b.dataset.glHh) || hhSelectionIssue;
   hhSel = parseInt(b.dataset.glHh, 10);
+  if (choiceChanged) loanHaptics.tap(8);
   hhSelectionIssue = null;
   saveHhSel(hhSel);
   applyCapsWithFlash();
@@ -17516,7 +17604,7 @@ $('#glHhOpts') && $('#glHhOpts').addEventListener('click', (e) => {
 
 $('#glHhOff') && $('#glHhOff').addEventListener('click', () => {
   if (badgeLockBlocked()) return;
-  hhOn = !hhOn;
+  hhOn = !hhOn; loanHaptics.tap(12);
   hhOnIssue = null;
   saveHhOn(hhOn);
   applyCapsWithFlash();
@@ -17579,7 +17667,7 @@ $('#glHhOff') && $('#glHhOff').addEventListener('click', () => {
     }
     return null;
   }
-  async function openDlg() {
+  async function openDlg(acknowledge) {
     const fresh = await thresholdDraft.open(); if (!fresh) return;
     fill(fresh);
     editedFields = []; resetRows = false; openedIssues = hhRowIssues;
@@ -17594,7 +17682,7 @@ $('#glHhOff') && $('#glHhOff').addEventListener('click', () => {
     const card = $('#glHhSetCard');
     requestAnimationFrame(() => {
       if (openSeq !== dlgSeq || dlg.hidden || dlg.dataset.modalClosing === '1') return;
-      dlg.classList.add('show');
+      dlg.classList.add('show'); acknowledge();
       if (card) { card.scrollTop = 0; card.focus({ preventScroll: true }); }
     });
   }
@@ -17609,12 +17697,14 @@ $('#glHhOff') && $('#glHhOff').addEventListener('click', () => {
     lastFocus = null;
   }
 
-  $('#glHhSetBtn') && $('#glHhSetBtn').addEventListener('click', (e) => { e.preventDefault(); openDlg(); });
+  $('#glHhSetBtn') && $('#glHhSetBtn').addEventListener('click', (e) => { e.preventDefault(); openDlg(loanHaptics.capture(12)); });
   $('#glHhSetCancel') && $('#glHhSetCancel').addEventListener('click', closeDlg);
   $('#glHhSetReset') && $('#glHhSetReset').addEventListener('click', () => {
+    const beforeReset = settingDraftState(dlg);
     fill(thresholdDraft.reset());
     resetRows = true; editedFields = [];
     dlg.querySelectorAll('[aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
+    if (beforeReset !== settingDraftState(dlg)) loanHaptics.tap(8);
     showToast('', { html: toastLines('已恢復至 ' + tOk('預設值'), '請按「儲存並套用」') });
   });
   $('#glHhSetSave') && $('#glHhSetSave').addEventListener('click', async () => {
@@ -17628,6 +17718,7 @@ $('#glHhOff') && $('#glHhOff').addEventListener('click', () => {
       return;
     }
     const householdOn = hhOn;
+    const acknowledge = loanHaptics.capture(20);
     const committed = await thresholdDraft.commit(rows); if (!committed) return;
     appStorage.markTrialAction();
     hhRows = committed;
@@ -17637,7 +17728,7 @@ $('#glHhOff') && $('#glHhOff').addEventListener('click', () => {
     updateAmount();
     maybeRecalc();
     closeDlg();
-    showToast('', { duration: 1800, html: toastLines(
+    showToast('', { onSaved: acknowledge, duration: 1800, html: toastLines(
       tOk('已套用') + ' ' + tOk(HH_LABELS.length + '組'),
       '貸款戶數門檻 設定',
       // 「目前」讓啟用與未啟用兩種狀態共用同一句型，不必因語氣切換接詞
@@ -17683,6 +17774,7 @@ $('#glRegionOpts').addEventListener('click', (e) => {
   if (!btn) return;
   const i = +btn.dataset.glRegion;
   if (!Number.isFinite(i) || i === luxSel && !luxSelectionIssue) return;
+  loanHaptics.tap(8);
   luxSel = i;
   luxSelectionIssue = null;
   saveLuxSel(luxSel);
@@ -17722,7 +17814,9 @@ $('#termPills').addEventListener('click', e => {
   if (!e.target.classList.contains('qp')) return;
   $$('#termPills .qp').forEach(p => p.classList.remove('active'));
   e.target.classList.add('active');
+  const beforePill = getCalcFieldRawString($('#term'));
   setCalcFieldStoredValue($('#term'), e.target.dataset.val);
+  if (beforePill !== getCalcFieldRawString($('#term'))) loanHaptics.tap(8);
   enforceGraceWithinTerm();
   syncGraceLock();
   if (rateType === 'multi') {
@@ -17753,7 +17847,9 @@ $('#gracePills').addEventListener('click', e => {
   // 反灰只是視覺把關，這裡再夾一次，避免任何路徑寫進超過上限的值
   const v = +e.target.dataset.val;
   if (v > getGraceMaxValue()) { showToast('', { hint: true, graceHint: true }); return; }
+  const beforePill = getCalcFieldRawString($('#grace'));
   setCalcFieldStoredValue($('#grace'), e.target.dataset.val);
+  if (beforePill !== getCalcFieldRawString($('#grace'))) loanHaptics.tap(8);
   renderGracePills();
   persistFormState();
   maybeRecalc();
@@ -17781,7 +17877,9 @@ $$('.choice-btn[data-method]').forEach(btn => {
   btn.addEventListener('click', () => {
     $$('.choice-btn[data-method]').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
+    const methodChanged = method !== btn.dataset.method;
     method = btn.dataset.method;
+    if (methodChanged) loanHaptics.tap(8);
     maybeRecalc();
   });
 });
@@ -17794,6 +17892,7 @@ $$('.choice-btn[data-rate-type]').forEach(btn => {
     btn.classList.add('active');
     const prevType = rateType;
     rateType = btn.dataset.rateType;
+    loanHaptics.tap(8);
     if (prevType === 'multi' && rateType === 'single') snapshotMultiRateSegments();
     $('#rateField').classList.toggle('hidden', rateType !== 'single');
     $('#multiRate').classList.toggle('hidden', rateType !== 'multi');
@@ -17897,6 +17996,7 @@ function runCalcAction() {
   renderResults(true);
   resultsAutoHidden = false;
   markCalcSynced();
+  loanHaptics.tap(20);
 }
 
 $('#calc').addEventListener('click', () => {
@@ -18039,6 +18139,7 @@ $('#restoreBtn').addEventListener('click', () => {
     restoreClearedState();
   }
   restoreClearPosition(mode);
+  loanHaptics.tap(20);
 });
 
 $('#periodDots').addEventListener('click', (e) => {
@@ -18050,6 +18151,7 @@ $('#toggleCumBtn').addEventListener('click', () => {
   showCumInterest = !showCumInterest;
   applyCumInterestVisibility('general', showCumInterest);
   saveCumInterestPreference('general', showCumInterest);
+  loanHaptics.tap(8);
 });
 
 $('#exportPdfBtn').addEventListener('click', exportAsPdf);
@@ -18060,8 +18162,10 @@ $('#shareBtn').addEventListener('click', shareResults);
 $$('.export-detail-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
     const includeDetail = btn.dataset.exportDetail === 'detail';
+    const selected = btn.classList.contains('active');
     setExportIncludeDetail(includeDetail);
     syncExportDetailToggle();
+    if (!selected && btn.classList.contains('active')) loanHaptics.tap(8);
   });
 });
 syncExportDetailToggle();
@@ -18072,6 +18176,7 @@ $('#conditionsToggle').addEventListener('click', () => {
   const head = $('#conditionsToggle');
   head.setAttribute('aria-expanded', !collapsed);
   head.title = collapsed ? '展開試算條件' : '收合試算條件';
+  loanHaptics.tap(8);
 });
 
 
@@ -18309,6 +18414,7 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
     scroller.scrollTop = 0;
     sheet.hidden = false;
       beginAppModalOpen(sheet, closeSheet);
+      loanHaptics.tap(12);
     requestAnimationFrame(() => { if (openSeq === sheetSeq && !sheet.hidden) sheet.classList.add('show'); });
     document.getElementById('cbSheetClose').focus({ preventScroll: true });
   }
@@ -18333,6 +18439,7 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
     open = {};
     try { appStorage.setItem(VIEW_KEY, view); } catch (_) {}
     render(true);
+    loanHaptics.tap(8);
     scroller.scrollTop = 0;
   }));
 
@@ -18352,6 +18459,7 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
     }
     btn.closest('.yt-qa-item').classList.toggle('open', !wasOpen);
     btn.setAttribute('aria-expanded', String(!wasOpen));
+    loanHaptics.tap(8);
     sig = null;
     // 收合上方題目後，補回目前題目的位移。
     const delta = btn.getBoundingClientRect().top - beforeTop;
@@ -18367,6 +18475,7 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
   const resetFilter = bindInfoSheetFilter(sheet, input, applyFilter);
   if (clearBtn) clearBtn.addEventListener('click', () => {
     resetFilter();
+    if (input.value) loanHaptics.tap(8);
     input.value = ''; open = {}; render(true); scroller.scrollTop = 0; input.focus({ preventScroll: true });
   });
 
@@ -18459,7 +18568,7 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
     return null;
   }
 
-  async function openDlg() {
+  async function openDlg(acknowledge) {
     const fresh = await thresholdDraft.open(); if (!fresh) return;
     fill(fresh);
     editedFields = []; resetRows = false; openedIssues = luxRowIssues;
@@ -18474,7 +18583,7 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
     const card = $('#glRegionSetCard');
     requestAnimationFrame(() => {
       if (openSeq !== dlgSeq || dlg.hidden || dlg.dataset.modalClosing === '1') return;
-      dlg.classList.add('show');
+      dlg.classList.add('show'); acknowledge();
       // 卡片高於畫面時要從標題開始看；focus 底部按鈕會把內部捲軸帶到最下面
       if (card) { card.scrollTop = 0; card.focus({ preventScroll: true }); }
     });
@@ -18491,12 +18600,14 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
     lastFocus = null;
   }
 
-  $('#glRegionSetBtn') && $('#glRegionSetBtn').addEventListener('click', (e) => { e.preventDefault(); openDlg(); });
+  $('#glRegionSetBtn') && $('#glRegionSetBtn').addEventListener('click', (e) => { e.preventDefault(); openDlg(loanHaptics.capture(12)); });
   $('#glRegionSetCancel') && $('#glRegionSetCancel').addEventListener('click', closeDlg);
   $('#glRegionSetReset') && $('#glRegionSetReset').addEventListener('click', () => {
+    const beforeReset = settingDraftState(dlg);
     fill(thresholdDraft.reset());
     resetRows = true; editedFields = [];
     dlg.querySelectorAll('[aria-invalid]').forEach(el => el.removeAttribute('aria-invalid'));
+    if (beforeReset !== settingDraftState(dlg)) loanHaptics.tap(8);
     showToast('', { html: toastLines('已恢復至 ' + tOk('預設值'), '請按「儲存並套用」') });
   });
   $('#glRegionSetSave') && $('#glRegionSetSave').addEventListener('click', async () => {
@@ -18510,6 +18621,7 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
       return;
     }
     let n, regionOn;
+    const acknowledge = loanHaptics.capture(20);
     const committed = await thresholdDraft.commit(rows); if (!committed) return;
     appStorage.markTrialAction();
     luxRows = committed;
@@ -18524,7 +18636,7 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
     closeDlg();
     regionOn = luxOn && n >= 1;
     // 一組都沒填時設定確實存了，但沒有門檻可比對，故第三行顯示未啟用
-    showToast('', { html: toastLines(
+    showToast('', { onSaved: acknowledge, html: toastLines(
       n === 0 ? tNo('無任何填入') + ' 已套用' : tOk('已套用') + ' ' + tOk(n + '個'),
       '高價住宅門檻 設定',
       // 前兩行講剛存的資料，這行講開關狀態
@@ -18552,8 +18664,10 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
     e.preventDefault();
     const el = $('#' + btn.dataset.glClear);
     if (!el) return;
+    const hadName = el.value !== '';
     el.value = '';
     el.dispatchEvent(new Event('input', { bubbles: true }));
+    if (hadName && !el.value) loanHaptics.tap(8);
     /* 刻意不呼叫 focus()：清空只是清空，使用者要輸入時自己點欄位，
        手機才不會每按一次 ✕ 就彈出鍵盤。原本就在輸入中的情形，
        下面的 mousedown preventDefault 會讓焦點留在原處，鍵盤也不會被收起。 */
@@ -19241,6 +19355,7 @@ updateCalcButton();
     section.classList.toggle('is-collapsed', collapsed);
     button.setAttribute('aria-expanded', String(!collapsed));
     content.hidden = collapsed;
+    loanHaptics.tap(8);
     try { appStorage.setItem(BD_FLOW_COLLAPSED_KEY, JSON.stringify(bdFlowCollapsed)); } catch (_) {}
   }
   function initBdFlowSections() {
@@ -19457,6 +19572,7 @@ updateCalcButton();
     bdFlowSheet.hidden = false;
     bdFlowSheet.querySelector('.spec-sheet-scroll').scrollTop = 0;
     beginAppModalOpen(bdFlowSheet, closeBdFlow);
+    loanHaptics.tap(12);
     requestAnimationFrame(() => { if (seq === bdFlowSeq && !bdFlowSheet.hidden) { bdFlowSheet.classList.add('show'); fitBdFlowRows(); } });
     B('#bdFlowClose').focus({ preventScroll: true });
   });
@@ -19891,6 +20007,7 @@ updateCalcButton();
     bdTotalAmountUnit = bdTotalAmountUnit === 'yuan' ? 'wan' : 'yuan';
     try { appStorage.setItem(BD_TOTAL_AMOUNT_UNIT_KEY, bdTotalAmountUnit); } catch (_) {}
     renderBdLoanSummary();
+    loanHaptics.tap(8);
   }
 
   function initBdTotalAmountToggle() {
@@ -19937,6 +20054,7 @@ updateCalcButton();
     try { appStorage.setItem(BD_SUMMARY_DECIMALS_KEY, bdSummaryDecimals ? 'on' : 'off'); } catch (_) {}
     renderBdSummaryAmounts();
     syncBdSummaryToggle();
+    loanHaptics.tap(8);
   }
   function initBdSummaryToggle() {
     loadBdSummaryDecimals();
@@ -20088,6 +20206,7 @@ updateCalcButton();
       render();
       markDone();
       if (typeof scrollToResultsTop === 'function') scrollToResultsTop();
+      loanHaptics.tap(20);
     } catch (e) { console.error(e); showAppAlert('評估時發生錯誤，請重新整理頁面後再試'); }
   }
   window.__bdRunCalc = bdRunCalc;
@@ -20220,6 +20339,7 @@ updateCalcButton();
   document.querySelectorAll('#modeBurden [data-bd-income]').forEach((b) => {
     b.addEventListener('click', () => {
       incomeMode = incomeMode === 'year' ? 'month' : 'year';
+      loanHaptics.tap(8);
       bdForgetIssue('incomeMode');
       onChange();
     });
@@ -20228,6 +20348,7 @@ updateCalcButton();
     b.addEventListener('click', () => {
       if (b.dataset.bdMethod === bdMethod && !bdStoredIssues.some(x => x.path === 'bdMethod')) return;
       bdMethod = b.dataset.bdMethod; bdForgetIssue('bdMethod');
+      loanHaptics.tap(8);
       onChange();
     });
   });
@@ -20237,6 +20358,7 @@ updateCalcButton();
     const next = incomeUnit === 'wan' ? 'yuan' : 'wan';
     const vals = MONEY_FIELDS.map((sel) => (raw(B(sel)) === '' ? null : num(B(sel))));
     incomeUnit = next; bdForgetIssue('incomeUnit');
+    loanHaptics.tap(8);
     syncIncomeUnitField();
     MONEY_FIELDS.forEach((sel, k) => {
       if (vals[k] === null) return;
@@ -20258,8 +20380,10 @@ updateCalcButton();
       const p = e.target.closest('.qp');
       if (!p) return;
       const target = B(PILL_TARGET[box]);
+      const beforePill = raw(target);
       setCalcFieldStoredValue(target, parseFloat(p.dataset.val));
       target.dispatchEvent(new Event('input', { bubbles: true }));
+      if (raw(target) !== beforePill) loanHaptics.tap(8);
     });
   });
   const rTag = B('#bdRatioTag');
@@ -20267,8 +20391,10 @@ updateCalcButton();
     rTag.addEventListener('click', () => {
       const cap = bdCapRatio();
       bdRatioWanted = cap === null ? getBadgeDefault('burden', 'ratio', 80) : cap;
+      const beforeBadge = getCalcFieldNumeric(B('#bdRatio'));
       setCalcFieldStoredValue(B('#bdRatio'), bdRatioWanted);
       B('#bdRatio').dispatchEvent(new Event('input', { bubbles: true }));
+      if (beforeBadge !== getCalcFieldNumeric(B('#bdRatio'))) loanHaptics.tap(12);
     });
   }
   [['#bdDtiTag', '#bdDti', 50, 'dti'], ['#bdRateTag', '#bdRate', STANDARD_LOAN_RATE, 'rate'], ['#bdTermTag', '#bdTerm', 30, 'term']]
@@ -20276,8 +20402,10 @@ updateCalcButton();
       const t = B(tag);
       if (!t) return;
       t.addEventListener('click', () => {
+        const beforeBadge = getCalcFieldNumeric(B(field));
         setCalcFieldStoredValue(B(field), getBadgeDefault('burden', key, val));
         B(field).dispatchEvent(new Event('input', { bubbles: true }));
+        if (beforeBadge !== getCalcFieldNumeric(B(field))) loanHaptics.tap(12);
       });
     });
   /* 分享文字：把試算條件與四個結果攤成純文字，沒有圖也看得懂 */
@@ -20313,6 +20441,7 @@ updateCalcButton();
     bdShowCumInterest = !bdShowCumInterest;
     applyCumInterestVisibility('burden', bdShowCumInterest);
     saveCumInterestPreference('burden', bdShowCumInterest);
+    loanHaptics.tap(8);
   });
   const condToggle = B('#bdConditionsToggle');
   if (condToggle) {
@@ -20321,6 +20450,7 @@ updateCalcButton();
       const open = box.classList.toggle('collapsed');
       condToggle.setAttribute('aria-expanded', open ? 'false' : 'true');
       condToggle.title = open ? '展開試算條件' : '收合試算條件';
+      loanHaptics.tap(8);
     });
   }
 
@@ -20493,7 +20623,9 @@ updateCalcButton();
       btn.addEventListener('click', () => {
         const idx = +btn.dataset.rm;
         if (bdSegs.length <= 1) return;
+        const previousCount = bdSegs.length;
         bdSegs.splice(idx, 1);
+        if (bdSegs.length < previousCount) loanHaptics.tap(12);
         bdStoredIssues = bdStoredIssues.filter(x => !x.path.startsWith('bdSegs.' + idx + '.')).map(x => {
           const m = /^bdSegs\.(\d+)\.(from|to|rate)$/.exec(x.path);
           return m && Number(m[1]) > idx ? { ...x, path: 'bdSegs.' + (Number(m[1]) - 1) + '.' + m[2] } : x;
@@ -20527,6 +20659,7 @@ updateCalcButton();
       const next = b.dataset.bdRateType === 'multi' ? 'multi' : 'single';
       if (next === bdRateType && !bdStoredIssues.some(x => x.path === 'bdRateType')) return;
       bdRateType = next; bdForgetIssue('bdRateType');
+      loanHaptics.tap(8);
       /* 還沒動過分段就把單一利率帶過去：使用者剛把 2% 填在上面，切過來卻看到
          不同的利率，會以為算錯了。動過之後就尊重使用者自己的設定。 */
       if (next === 'multi' && !segsTouched) {
@@ -20551,6 +20684,7 @@ updateCalcButton();
       }
       const last = bdSegs[bdSegs.length - 1];
       bdSegs.push({ from: 1, to: 0, rate: last ? last.rate : raw(B('#bdRate')) });
+      loanHaptics.tap(12);
       bdConfirmSegmentStructure();
       segsTouched = true;
       renderRateRows(true);
@@ -20577,6 +20711,7 @@ updateCalcButton();
     if (hasContent()) {
       bdCleared = capture();
       clearPositions.set('burden', captureClearPosition());
+      loanHaptics.tap(20);
     }
     persistCleared();
     FIELDS.forEach((id) => clearCalcField(B(id)));
@@ -20793,6 +20928,7 @@ updateCalcButton();
         _verLastBtn = null;
         _verWasActive = false;
         toggleAllModeSections(btn.dataset.mode);
+        if (loanHaptics.mobile && panels[btn.dataset.mode]?.querySelector('.results.show')) loanHaptics.tap(12);
         return;
       }
 
@@ -20807,6 +20943,7 @@ updateCalcButton();
       }
 
       applyMode(btn.dataset.mode);
+      loanHaptics.tap(8);
     });
   });
 
@@ -20879,6 +21016,7 @@ updateCalcButton();
       g.mode = button.dataset.mode;
       if (g.trusted) appStorage.markModeDragAction(e);
       applyMode(g.mode);
+      if (g.trusted && e.pointerType === 'touch') loanHaptics.gesture(8);
     }, { passive: false, capture: true });
     document.addEventListener('pointerup', e => {
       pointers.delete(e.pointerId);
@@ -21287,16 +21425,22 @@ window.addEventListener('resize', () => {
 
   /* 點徽章＝把該欄位填成默認值（與一般貸款同一套操作） */
   Y('#ytTermMax')?.addEventListener('click', () => {
+    const beforeBadge = getCalcFieldNumeric(Y('#ytTerm'));
     setCalcFieldStoredValue(Y('#ytTerm'), getBadgeDefault('youth', 'term', GL_DEFAULT_TERM));clearYouthIssue('#ytTerm');
     onChange({target:Y('#ytTerm')});
+    if (beforeBadge !== getCalcFieldNumeric(Y('#ytTerm'))) loanHaptics.tap(12);
   });
   Y('#ytRatioTag')?.addEventListener('click', () => {
+    const beforeBadge = getCalcFieldNumeric(Y('#ytRatio'));
     setCalcFieldStoredValue(Y('#ytRatio'), getBadgeDefault('youth', 'ratio', GL_DEFAULT_RATIO));clearYouthIssue('#ytRatio');
     onChange();
+    if (beforeBadge !== getCalcFieldNumeric(Y('#ytRatio'))) loanHaptics.tap(12);
   });
   Y('#ytGenRateTag')?.addEventListener('click', () => {
+    const beforeBadge = getCalcFieldNumeric(Y('#ytGenRate'));
     setCalcFieldStoredValue(Y('#ytGenRate'), getBadgeDefault('youth', 'rate', STANDARD_LOAN_RATE));clearYouthIssue('#ytGenRate');
     onChange({target:Y('#ytGenRate')});
+    if (beforeBadge !== getCalcFieldNumeric(Y('#ytGenRate'))) loanHaptics.tap(12);
   });
 
 
@@ -21434,6 +21578,7 @@ window.addEventListener('resize', () => {
       const i = Number(button.dataset.ytGenRemove);
       if (genSegments.length <= 1) return;
       const removed = genSegments.splice(i, 1)[0];
+      if (removed) loanHaptics.tap(12);
       if (genSegments[i - 1] && !genSegments[i]) genSegments[i - 1].to = removed.to;
       syncGenSegmentsToTerm();
       clearGenSegmentIssue(-1, 'structure');
@@ -21679,6 +21824,7 @@ window.addEventListener('resize', () => {
     if (!last || ytStale || !youthGeneralLoanIncluded() || !Y('#ytResults').classList.contains('show')) return;
     ytTotalInWan = !ytTotalInWan;
     renderYouthTotal(last);
+    loanHaptics.tap(8);
     try {
       if (!appStorage.temporary) localStorage.setItem(ytTotalKey, ytTotalInWan ? 'wan' : 'yuan');
     } catch (_) {}
@@ -21736,6 +21882,7 @@ window.addEventListener('resize', () => {
     ytGeneralLoanExpanded = !ytGeneralLoanExpanded;
     syncYouthGeneralLoanView();
     Y('#ytGeneralLoanBox').dispatchEvent(new Event('youth-general-loan-navigation'));
+    loanHaptics.tap(8);
     if (ytGeneralLoanExpanded && typeof scheduleFitPaymentTable === 'function') scheduleFitPaymentTable();
     if (typeof window.__applyDesktopScale === 'function') window.__applyDesktopScale();
   });
@@ -22030,7 +22177,7 @@ window.addEventListener('resize', () => {
       // 觸及邊界也屬滑動；不可讓補發 click 改變年份開合。
       ytDetailClickGuardUntil = Date.now() + 450;
       if (e.cancelable) e.preventDefault();
-      moveYouthDetailSource(dx < 0 ? 1 : -1);
+      if (moveYouthDetailSource(dx < 0 ? 1 : -1) && e.isTrusted) loanHaptics.gesture(8);
     }
     roots.forEach(root => {
       root.addEventListener('touchstart', begin, { passive: true });
@@ -22043,7 +22190,7 @@ window.addEventListener('resize', () => {
     });
     tabs.addEventListener('click', e => {
       const button = e.target.closest('button[data-yt-src]');
-      if (button && !button.disabled) switchYouthDetailSource(button.dataset.ytSrc);
+      if (button && !button.disabled && switchYouthDetailSource(button.dataset.ytSrc)) loanHaptics.tap(8);
     });
     accordion.addEventListener('click', e => {
       if (e.target.closest('.year-header')) rememberYouthDetailOpenYears();
@@ -22209,17 +22356,19 @@ window.addEventListener('resize', () => {
   /* 匯出／分享固定輸出「青安3.0（貸款原則）」，不受畫面上目前停在哪一個視圖影響 */
   window.__ytSpecExportHTML = function () { return specBlockHTML("rule", false); };
 
-  function setSpecView(next) {
+  function setSpecView(next, swipe = false) {
     if (!next || next === specView) return;
     // 離開問答集時主動收合已展開的細目，下次回到問答集一律從全部收合開始
     if (specView === 'faq') closeAllFaq();
     specView = next;
     renderSpec();
+    if (swipe) loanHaptics.gesture(8);
+    else loanHaptics.tap(8);
   }
 
-  function gotoSpec(step) {
+  function gotoSpec(step, swipe = false) {
     const i = SPEC_ORDER.indexOf(specView);
-    setSpecView(SPEC_ORDER[(i + step + SPEC_ORDER.length) % SPEC_ORDER.length]);
+    setSpecView(SPEC_ORDER[(i + step + SPEC_ORDER.length) % SPEC_ORDER.length], swipe);
   }
 
   /* 左右滑動切換：左滑往後一個、右滑往前一個（圓點列與內容區皆可） */
@@ -22244,7 +22393,7 @@ window.addEventListener('resize', () => {
     const dx = t.clientX - origin.clientX, dy = t.clientY - origin.clientY;
     if (Math.abs(dx) < 36 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
     swGuard = Date.now() + 400;
-    gotoSpec(dx < 0 ? 1 : -1);
+    gotoSpec(dx < 0 ? 1 : -1, e.isTrusted);
   }, { passive: true });
 
   specBlock.addEventListener('click', (e) => {
@@ -22261,6 +22410,7 @@ window.addEventListener('resize', () => {
       closeAllFaq();               // 一次只展開一題
       if (!wasOpen) faqOpen[n] = true;
       renderSpec();
+      loanHaptics.tap(8);
       // 收合前一題會讓下方版面上移，把剛點的題目留在原來的視覺位置，避免畫面跳動
       const el = Y(`#ytSpecBlock [data-faq="${n}"]`);
       if (el) {
@@ -22577,6 +22727,7 @@ window.addEventListener('resize', () => {
     const next = button.dataset.ytGenType;
     if (next === genRateType && !ytIssues.genRateType) return;
     genRateType = next; clearYouthIssue('genRateType');
+    loanHaptics.tap(8);
     if (genRateType === 'multi' && !genSegments.length) {
       genSegments = [{ from: 1, to: genTermMonths(), rate: ytIssues.genSegments ? '' : raw(Y('#ytGenRate')) }];
     }
@@ -22598,6 +22749,7 @@ window.addEventListener('resize', () => {
       const row = {from, to, rate}; from = to + 1; return row;
     });
     clearGenSegmentIssue(-1, 'structure'); renderGenRateRows(); persist(); markStale();
+    if (genSegments.length === count) loanHaptics.tap(12);
   });
 
   /* ---------- 綁定 ---------- */
@@ -22612,29 +22764,35 @@ window.addEventListener('resize', () => {
     });
     el.addEventListener('input', onChange);
   });
-  Y('#ytDataConfirm')?.addEventListener('click',()=>{['$state','$fields','stepsTouched'].forEach(clearYouthIssue);persist();markStale();});
-  Y('#ytResetSteps').addEventListener('click', () => { STEP_IDS.forEach(clearYouthIssue);clearYouthIssue('stepsTouched');stepsTouched = [false, false, false, false, false]; syncSteps(true); persist(); markStale(); });
+  Y('#ytDataConfirm')?.addEventListener('click',()=>{const previousIssues = Object.keys(ytIssues).length; ['$state','$fields','stepsTouched'].forEach(clearYouthIssue);persist();markStale(); if (Object.keys(ytIssues).length < previousIssues) loanHaptics.tap(8);});
+  Y('#ytResetSteps').addEventListener('click', () => { 
+    const beforeSteps = STEP_IDS.map(id => raw(Y(id)));
+    const wasManual = stepsTouched.some(Boolean) || own(ytIssues, 'stepsTouched') || STEP_IDS.some(id => own(ytIssues, id));
+    STEP_IDS.forEach(clearYouthIssue);clearYouthIssue('stepsTouched');stepsTouched = [false, false, false, false, false]; syncSteps(true); persist(); markStale();
+    if (wasManual || STEP_IDS.some((id, i) => raw(Y(id)) !== beforeSteps[i])) loanHaptics.tap(20);
+  });
 
-  YA('[data-yt-kind]').forEach((b) => b.addEventListener('click', () => { kind = b.dataset.ytKind; clearYouthIssue('kind'); syncChoices(); persist(); markStale(); }));
+  YA('[data-yt-kind]').forEach((b) => b.addEventListener('click', () => { const choiceChanged = kind !== (b.dataset.ytKind) || own(ytIssues, 'kind'); kind = b.dataset.ytKind; if (choiceChanged) loanHaptics.tap(8);  clearYouthIssue('kind'); syncChoices(); persist(); markStale(); }));
   /* 按鈕改為依設定動態產生，故採事件委派 */
   Y('#ytRegionOpts')?.addEventListener('click', (e) => {
     const b = e.target.closest('[data-yt-region]');
     if (!b) return;
-    region = Number(b.dataset.ytRegion);clearYouthIssue('region');
+    const choiceChanged = region !== (Number(b.dataset.ytRegion)) || own(ytIssues, 'region'); region = Number(b.dataset.ytRegion); if (choiceChanged) loanHaptics.tap(8); clearYouthIssue('region');
     syncChoices(); persist(); markStale();
   });
-  YA('[data-yt-method]').forEach((b) => b.addEventListener('click', () => { method = b.dataset.ytMethod; clearYouthIssue('method'); syncChoices(); persist(); markStale(); }));
-  YA('[data-yt-home]').forEach((b) => b.addEventListener('click', () => { noHome = b.dataset.ytHome === '1'; clearYouthIssue('noHome'); syncChoices(); persist(); markStale(); }));
-  YA('[data-yt-used]').forEach((b) => b.addEventListener('click', () => { neverUsed = b.dataset.ytUsed === '0'; clearYouthIssue('neverUsed'); syncChoices(); persist(); markStale(); }));
-  YA('[data-yt-self]').forEach((b) => b.addEventListener('click', () => { selfUse = b.dataset.ytSelf === '1'; clearYouthIssue('selfUse'); syncChoices(); persist(); markStale(); }));
+  YA('[data-yt-method]').forEach((b) => b.addEventListener('click', () => { const choiceChanged = method !== (b.dataset.ytMethod) || own(ytIssues, 'method'); method = b.dataset.ytMethod; if (choiceChanged) loanHaptics.tap(8);  clearYouthIssue('method'); syncChoices(); persist(); markStale(); }));
+  YA('[data-yt-home]').forEach((b) => b.addEventListener('click', () => { const choiceChanged = noHome !== (b.dataset.ytHome === '1') || own(ytIssues, 'noHome'); noHome = b.dataset.ytHome === '1'; if (choiceChanged) loanHaptics.tap(8);  clearYouthIssue('noHome'); syncChoices(); persist(); markStale(); }));
+  YA('[data-yt-used]').forEach((b) => b.addEventListener('click', () => { const choiceChanged = neverUsed !== (b.dataset.ytUsed === '0') || own(ytIssues, 'neverUsed'); neverUsed = b.dataset.ytUsed === '0'; if (choiceChanged) loanHaptics.tap(8);  clearYouthIssue('neverUsed'); syncChoices(); persist(); markStale(); }));
+  YA('[data-yt-self]').forEach((b) => b.addEventListener('click', () => { const choiceChanged = selfUse !== (b.dataset.ytSelf === '1') || own(ytIssues, 'selfUse'); selfUse = b.dataset.ytSelf === '1'; if (choiceChanged) loanHaptics.tap(8);  clearYouthIssue('selfUse'); syncChoices(); persist(); markStale(); }));
 
-  YA('#ytTermPills .qp').forEach((b) => b.addEventListener('click', () => { setCalcFieldStoredValue(Y('#ytTerm'), +b.dataset.val); onChange({target:Y('#ytTerm')}); }));
-  YA('#ytGracePills .qp').forEach((b) => b.addEventListener('click', () => { setCalcFieldStoredValue(Y('#ytGrace'), +b.dataset.val); onChange({target:Y('#ytGrace')}); }));
+  YA('#ytTermPills .qp').forEach((b) => b.addEventListener('click', () => { const beforePill = raw(Y('#ytTerm')), hadIssue = own(ytIssues, '#ytTerm'); setCalcFieldStoredValue(Y('#ytTerm'), +b.dataset.val); onChange({target:Y('#ytTerm')}); if (raw(Y('#ytTerm')) !== beforePill || hadIssue) loanHaptics.tap(8); }));
+  YA('#ytGracePills .qp').forEach((b) => b.addEventListener('click', () => { const beforePill = raw(Y('#ytGrace')), hadIssue = own(ytIssues, '#ytGrace'); setCalcFieldStoredValue(Y('#ytGrace'), +b.dataset.val); onChange({target:Y('#ytGrace')}); if (raw(Y('#ytGrace')) !== beforePill || hadIssue) loanHaptics.tap(8); }));
 
   [['#ytRateFold', '#ytRateFoldHead']].forEach(([f, h]) => {
     Y(h).addEventListener('click', () => {
       const open = Y(f).classList.toggle('open');
       Y(h).setAttribute('aria-expanded', open ? 'true' : 'false');
+      loanHaptics.tap(8);
     });
   });
 
@@ -22643,12 +22801,14 @@ window.addEventListener('resize', () => {
     const c = box.classList.toggle('collapsed');
     Y('#ytConditionsToggle').setAttribute('aria-expanded', c ? 'false' : 'true');
     Y('#ytConditionsToggle').title = c ? '展開試算條件' : '收合試算條件';
+    loanHaptics.tap(8);
   });
 
   Y('#ytToggleCumBtn').addEventListener('click', () => {
     ytCum = !ytCum;
     applyCumInterestVisibility('youth', ytCum);
     saveCumInterestPreference('youth', ytCum);
+    loanHaptics.tap(8);
   });
   bindYouthDetailNavigation();
   Y('#ytPeriodLines').addEventListener('click', () => {
@@ -22656,14 +22816,17 @@ window.addEventListener('resize', () => {
     const order = ['all', 'youth', 'general'];
     periodSrc = order[(order.indexOf(periodSrc) + 1) % order.length];
     renderPeriod();
+    loanHaptics.tap(8);
   });
   Y('#ytPeriodDots').addEventListener('click', (e) => {
     const u = e.target.closest('[data-punit]');
     if (u) { setPeriodUnit(u.dataset.punit); return; }
     const b = e.target.closest('[data-psrc]');
     if (!b || !last) return;
+    const previousSource = periodSrc;
     periodSrc = b.dataset.psrc;
     renderPeriod();
+    if (periodSrc !== previousSource) loanHaptics.tap(8);
   });
 
   /* ---------- 全螢幕查詢視窗（問答集／貸款原則快捷） ----------
@@ -22724,6 +22887,7 @@ window.addEventListener('resize', () => {
       scroller.scrollTop = 0;
       sheet.hidden = false;
       beginAppModalOpen(sheet, closeSheet);
+      loanHaptics.tap(12);
       requestAnimationFrame(() => { if (openSeq === sheetSeq && !sheet.hidden) sheet.classList.add('show'); });
       Y('#ytSheetClose').focus({ preventScroll: true });
     }
@@ -22756,6 +22920,7 @@ window.addEventListener('resize', () => {
       sheetOpen = {};
       try { appStorage.setItem(SHEET_KEY, sheetView); } catch (_) {}
       renderSheet();
+      loanHaptics.tap(8);
       scroller.scrollTop = 0;
     }));
 
@@ -22768,6 +22933,7 @@ window.addEventListener('resize', () => {
     const resetFilter = bindInfoSheetFilter(sheet, input, applyFilter);
     Y('#ytSheetFilterClear').addEventListener('click', () => {
       resetFilter();
+      if (input.value) loanHaptics.tap(8);
       input.value = '';
       sheetOpen = {};
       renderSheet();
@@ -22798,6 +22964,7 @@ window.addEventListener('resize', () => {
       }
       q.closest('.yt-qa-item').classList.toggle('open', !wasOpen);
       q.setAttribute('aria-expanded', String(!wasOpen));
+      loanHaptics.tap(8);
       renderedSig = null;
       // 收合上方題目後，補回目前題目的位移。
       const delta = q.getBoundingClientRect().top - beforeTop;
@@ -22825,14 +22992,14 @@ window.addEventListener('resize', () => {
        有的還會把新視窗的卡片捲動歸零。 */
     let dlgSeq = 0;
 
-    function openDlg() {
+    function openDlg(acknowledge) {
       const cur = raw(Y('#ytShare')) === '' ? YT_SHARE_DEFAULT : num(Y('#ytShare'));
       setCalcFieldStoredValue(fld, cur);
       lastFocus = document.activeElement;
       const openSeq = ++dlgSeq;
       dlg.hidden = false;
       beginAppModalOpen(dlg, closeDlg);
-      requestAnimationFrame(() => { if (openSeq === dlgSeq && !dlg.hidden && dlg.dataset.modalClosing !== '1') dlg.classList.add('show'); });
+      requestAnimationFrame(() => { if (openSeq === dlgSeq && !dlg.hidden && dlg.dataset.modalClosing !== '1') { dlg.classList.add('show'); acknowledge(); } });
       Y('#ytShareSetSave')?.focus({ preventScroll: true });
     }
     function closeDlg() {
@@ -22844,10 +23011,12 @@ window.addEventListener('resize', () => {
       lastFocus = null;
     }
 
-    Y('#ytShareTag')?.addEventListener('click', (e) => { e.preventDefault(); openDlg(); });
+    Y('#ytShareTag')?.addEventListener('click', (e) => { e.preventDefault(); openDlg(loanHaptics.capture(12)); });
     Y('#ytShareSetCancel')?.addEventListener('click', closeDlg);
     Y('#ytShareSetReset')?.addEventListener('click', () => {
+      const beforeReset = settingDraftState(dlg);
       setCalcFieldStoredValue(fld, YT_SHARE_DEFAULT);
+      if (beforeReset !== settingDraftState(dlg)) loanHaptics.tap(8);
       showToast('', { html: toastLines('已恢復至 ' + tOk('預設值'), '請按「儲存並套用」') });
     });
     Y('#ytShareSetSave')?.addEventListener('click', () => {
@@ -22856,11 +23025,12 @@ window.addEventListener('resize', () => {
         showAppAlert('持買比率請輸入 1 ～ 100 之間的整數');
         return;
       }
+      const acknowledge = loanHaptics.capture(20);
       setCalcFieldStoredValue(Y('#ytShare'), v);clearYouthIssue('#ytShare');
       syncShareTag();
       clampInputs(); persist(); markStale();
       closeDlg();
-      showToast('', { html: toastLines(tOk('已套用') + ' 持買比率', tOk(v + '%')) });
+      showToast('', { onSaved: acknowledge, html: toastLines(tOk('已套用') + ' 持買比率', tOk(v + '%')) });
     });
     /* 與其他設定視窗相同：Enter 直接儲存並套用，不讓下層頁面捲動 */
     dlg.addEventListener('keydown', (e) => {
@@ -22963,7 +23133,7 @@ window.addEventListener('resize', () => {
       return null;
     }
 
-    async function openDlg() {
+    async function openDlg(acknowledge) {
     const fresh = await thresholdDraft.open(); if (!fresh) return;
     fill(fresh);
       lastFocus = document.activeElement;
@@ -22973,7 +23143,7 @@ window.addEventListener('resize', () => {
       const card = Y('#ytRegionSetCard');
       requestAnimationFrame(() => {
         if (openSeq !== dlgSeq || dlg.hidden || dlg.dataset.modalClosing === '1') return;
-        dlg.classList.add('show');
+        dlg.classList.add('show'); acknowledge();
         if (card) { card.scrollTop = 0; card.focus({ preventScroll: true }); }
       });
     }
@@ -22988,10 +23158,12 @@ window.addEventListener('resize', () => {
       lastFocus = null;
     }
 
-    Y('#ytRegionSetBtn')?.addEventListener('click', (e) => { e.preventDefault(); openDlg(); });
+    Y('#ytRegionSetBtn')?.addEventListener('click', (e) => { e.preventDefault(); openDlg(loanHaptics.capture(12)); });
     Y('#ytRegionSetCancel')?.addEventListener('click', closeDlg);
     Y('#ytRegionSetReset')?.addEventListener('click', () => {
+      const beforeReset = settingDraftState(dlg);
       fill(thresholdDraft.reset());draftTopInvalid=false;draftInvalid=Array.from({length:YR_ROW_N},()=>({}));
+      if (beforeReset !== settingDraftState(dlg)) loanHaptics.tap(8);
       showToast('', { html: toastLines('已恢復至 ' + tOk('預設值'), '請按「儲存並套用」') });
     });
     Y('#ytRegionSetSave')?.addEventListener('click', async () => {
@@ -23001,6 +23173,7 @@ window.addEventListener('resize', () => {
         showAppAlert(bad.msg, () => { if (bad.el && typeof bad.el.focus === 'function') bad.el.focus({ preventScroll: true }); });
         return;
       }
+      const acknowledge = loanHaptics.capture(20);
       const committed = await thresholdDraft.commit(rows); if (!committed) return;
     appStorage.markTrialAction();
     yrRows = committed;
@@ -23010,7 +23183,7 @@ window.addEventListener('resize', () => {
       syncChoices(); persist(); markStale();
       closeDlg();
       // 儲存不改動開關狀態，避免使用者搞不清楚何時會自己開啟
-      showToast('', { html: toastLines(
+      showToast('', { onSaved: acknowledge, html: toastLines(
         n === 0 ? tNo('無任何填入') + ' 已套用' : tOk('已套用') + ' ' + tOk(n + '個'),
         '購屋縣市門檻 設定',
         '目前審查 ' + (yrActive() ? tOk('啟用中') : tNo('未啟用'))
@@ -23038,8 +23211,10 @@ window.addEventListener('resize', () => {
       e.preventDefault();
       const el = Y('#' + btn.dataset.glClear);
       if (!el) return;
+      const hadName = el.value !== '';
       el.value = '';
       el.dispatchEvent(new Event('input', { bubbles: true }));
+      if (hadName && !el.value) loanHaptics.tap(8);
     });
     dlg.addEventListener('mousedown', (e) => {
       if (e.target.closest('[data-gl-clear]')) e.preventDefault();
@@ -23078,7 +23253,7 @@ window.addEventListener('resize', () => {
         showToast('', { hint: true, hintHtml: hintLines('請先於「購屋縣市」', '齒輪內設定 ' + tEm('至少1組'), '（購屋縣市設定）') });
         return;
       }
-      yrOn = !yrOn;yrOnInvalid=false;
+      yrOn = !yrOn;yrOnInvalid=false; loanHaptics.tap(12);
       saveYrOn(yrOn);
       syncChoices(); persist(); markStale();
       showToast('', { html: toastLines((yrOn ? tOk('已啟用') : tNo('已關閉')) + ' 購屋縣市審查') });
@@ -23098,14 +23273,14 @@ window.addEventListener('resize', () => {
        有的還會把新視窗的卡片捲動歸零。 */
     let dlgSeq = 0;
 
-    async function openDlg() {
+    async function openDlg(acknowledge) {
       try { await appStorage.rebaseShared(BASE_DEFAULT_KEY); } catch (_) { return; }
       setCalcFieldStoredValue(fld, loadBaseDefault());
       lastFocus = document.activeElement;
       const openSeq = ++dlgSeq;
       dlg.hidden = false;
       beginAppModalOpen(dlg, closeDlg);
-      requestAnimationFrame(() => { if (openSeq === dlgSeq && !dlg.hidden && dlg.dataset.modalClosing !== '1') dlg.classList.add('show'); });
+      requestAnimationFrame(() => { if (openSeq === dlgSeq && !dlg.hidden && dlg.dataset.modalClosing !== '1') { dlg.classList.add('show'); acknowledge(); } });
       Y('#ytBaseSetSave')?.focus({ preventScroll: true });
     }
     function closeDlg() {
@@ -23136,7 +23311,7 @@ window.addEventListener('resize', () => {
         }
       });
     });
-    Y('#ytBaseSetBtn')?.addEventListener('click', (e) => { e.preventDefault(); openDlg(); });
+    Y('#ytBaseSetBtn')?.addEventListener('click', (e) => { e.preventDefault(); openDlg(loanHaptics.capture(12)); });
     Y('#ytBaseSetCancel')?.addEventListener('click', closeDlg);
     Y('#ytBaseSetSave')?.addEventListener('click', async () => {
       const v = num(fld);
@@ -23144,12 +23319,13 @@ window.addEventListener('resize', () => {
         showAppAlert('預設基準利率' + RATE_RANGE_MESSAGE.replace('請輸入', '請輸入 '));
         return;
       }
+      const acknowledge = loanHaptics.capture(20);
       appStorage.markTrialAction();
       applyBase(v);
       try { appStorage.confirmShared(BASE_DEFAULT_KEY); if (!(await appStorage.flush()) && !appStorage.temporary) return; } catch (_) { return; }
       closeDlg();
       if (appStorage.temporary) showToast('已套用，本次使用；目前無法保存', { kind: 'warning', storageCommitted: true });
-      else showToast('', { html: toastLines('已設定基準利率', '預設值為 ' + tOk(v + '%')) });
+      else { acknowledge(); showToast('', { html: toastLines('已設定基準利率', '預設值為 ' + tOk(v + '%')) }); }
     });
     /* 與高價住宅設定視窗相同：Enter 直接儲存並套用，不讓下層頁面捲動 */
     dlg.addEventListener('keydown', (e) => {
@@ -23402,6 +23578,7 @@ window.addEventListener('resize', () => {
         if (head) { head.setAttribute('aria-expanded', 'true'); head.title = '收合試算條件'; }
       }
       if (typeof scrollToResultsTop === 'function') scrollToResultsTop();
+      loanHaptics.tap(20);
     } catch (e) { console.error(e); showAppAlert('試算時發生錯誤，請重新整理頁面後再試'); }
   }
   window.__ytHasValidResult = () => !!last && !ytStale && Y('#ytResults').classList.contains('show') && !ytMissingFields();
@@ -23580,6 +23757,7 @@ window.addEventListener('resize', () => {
     if (!ytCleared || ytHasUserInput()) {
       ytCleared = capture();
       clearPositions.set('youth', position);
+      loanHaptics.tap(20);
     }
     persistCleared();
     // 五項清空選項已明確重設；原錯誤證據完整保留在上方清空前快照。
@@ -23836,7 +24014,7 @@ function getBadgeDefault(mode, key, fallback) {
     restoreFocusQuietly(lastFocus);
     lastFocus = null;
   }
-  async function openDlg(spec) {
+  async function openDlg(spec, acknowledge) {
     if (!dlg.hidden && dlg.dataset.modalClosing !== '1' && selected === spec) return;
     if (calcKeyboard.inputEl) closeCalcKeyboard(true);
     selected = spec;
@@ -23858,7 +24036,7 @@ function getBadgeDefault(mode, key, fallback) {
     document.addEventListener('touchmove', moveDefaultTouch, { capture: true, passive: false });
     beginAppModalOpen(dlg, closeDlg);
     requestAnimationFrame(() => {
-      if (seq === dlgSeq && !dlg.hidden && dlg.dataset.modalClosing !== '1') dlg.classList.add('show');
+      if (seq === dlgSeq && !dlg.hidden && dlg.dataset.modalClosing !== '1') { dlg.classList.add('show'); acknowledge?.(); }
     });
     saveButton.focus({ preventScroll: true });
   }
@@ -23875,7 +24053,9 @@ function getBadgeDefault(mode, key, fallback) {
   document.getElementById('loanDefaultCancel').addEventListener('click', closeDlg);
   document.getElementById('loanDefaultReset').addEventListener('click', () => {
     if (!selected) return;
+    const beforeReset = settingDraftState(dlg);
     setCalcFieldStoredValue(fld, selected.factory);
+    if (beforeReset !== settingDraftState(dlg)) loanHaptics.tap(8);
   });
   saveButton.addEventListener('click', async () => {
     if (!selected || saveButton.disabled) return;
@@ -23891,6 +24071,7 @@ function getBadgeDefault(mode, key, fallback) {
     // 儲存前讀最新同模式偏好再合併，避免另一分頁剛存的其他欄位被舊整包蓋回。
     try { latest = readMode(selected.mode); } catch (_) { return; }
     latest[selected.key] = normalized;
+    const acknowledge = loanHaptics.capture(20);
     let saved = false;
     saveButton.disabled = true;
     try { appStorage.setItem(storageKey(selected.mode), JSON.stringify(latest)); appStorage.confirmShared(storageKey(selected.mode)); saved = await appStorage.flush(); }
@@ -23902,7 +24083,7 @@ function getBadgeDefault(mode, key, fallback) {
     refreshBadges();
     closeDlg();
     if (appStorage.temporary) showToast('已套用，本次使用；目前無法保存', { kind: 'warning', storageCommitted: true });
-    else if (saved) showToast('已更新默認值');
+    else if (saved) { acknowledge(); showToast('已更新默認值'); }
   });
   dlg.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || dlg.hidden || document.querySelector('[data-calc-backdrop]') || e.target.tagName === 'BUTTON') return;
@@ -24042,12 +24223,12 @@ function getBadgeDefault(mode, key, fallback) {
         if (press !== state) return;
         press = null;
         suppressPointerClick = true;
-        openDlg(spec);
+        openDlg(spec, e.isTrusted && e.pointerType === 'touch' ? loanHaptics.captureGesture(12) : null);
       }, 550);
     }, { passive: true });
     button.addEventListener('contextmenu', e => {
       e.preventDefault(); e.stopPropagation();
-      cancelPress(); suppressPointerClick = true; openDlg(spec);
+      cancelPress(); suppressPointerClick = true; openDlg(spec, e.isTrusted && (e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents) ? loanHaptics.captureGesture(12) : null);
     });
     button.addEventListener('keydown', e => {
       if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
@@ -24396,6 +24577,7 @@ function quickTablePayment(rateIndex, years, rounding) {
     editor.classList.toggle('year-touch',touch);
     input.value = String(prefs.years[editing.col]); error.textContent = '';
     editor.hidden = false; beginAppModalOpen(editor, closeEditor); editor.classList.add('show');
+    if (touch) loanHaptics.gesture(12);
     if (touch) id('quickTableYearTitle').focus({preventScroll:true});
     else { input.focus({ preventScroll:true }); input.select(); }
   }
@@ -24418,11 +24600,12 @@ function quickTablePayment(rateIndex, years, rounding) {
       if (contact?.lens) cancelContact();
       else closeSheet();
     }); scroller.scrollTop = 0;
+    loanHaptics.tap(12);
     requestAnimationFrame(() => { if (sequence === openSequence && !sheet.hidden) sheet.classList.add('show'); });
     document.getElementById('quickTableClose').focus({ preventScroll:true });
   });
   document.getElementById('quickTableClose').addEventListener('click', closeSheet);
-  roundButton.addEventListener('click', () => { prefs.rounding = prefs.rounding === 'round' ? 'ceil' : 'round'; persist('rounding'); render(); status.textContent = roundButton.getAttribute('aria-label').split('，')[0]; });
+  roundButton.addEventListener('click', () => { prefs.rounding = prefs.rounding === 'round' ? 'ceil' : 'round'; persist('rounding'); render(); loanHaptics.tap(8); status.textContent = roundButton.getAttribute('aria-label').split('，')[0]; });
   cards.addEventListener('click', e => {
     const tap = releasedCellTap;
     firstCellTap = releasedCellTap = null;
@@ -24434,7 +24617,7 @@ function quickTablePayment(rateIndex, years, rounding) {
       const g = Number(axisButton.dataset.qtGroup);
       if (axisButton.classList.contains('qt-rate-button')) { const rate = Number(axisButton.dataset.qtRate); axes[g].rate = axes[g].rate === rate ? null : rate; }
       else { const year = prefs.years[Number(axisButton.dataset.qtCol)]; axes[g].year = axes[g].year === year ? null : year; }
-      syncAxes(); return;
+      syncAxes(); loanHaptics.tap(8); return;
     }
     const button = e.target.closest('.qt-cell'); if (!button) return;
     const marked = button.getAttribute('aria-pressed') === 'true';
@@ -24629,6 +24812,7 @@ function quickTablePayment(rateIndex, years, rounding) {
       closeAmount();
     });
     updateAmount();placeAmount();amountDialog.classList.add('show');
+    if (press.type === 'touch') loanHaptics.gesture(12);
     amountDialog.querySelector('.amt-card').scrollTop=0;
     if (loanInput.readOnly) closeAmountButton.focus({preventScroll:true});
     else {
@@ -24668,6 +24852,7 @@ function quickTablePayment(rateIndex, years, rounding) {
   });
   id('amountClear').onclick=()=>{
     if (amountPadOpen()) { calcPress('C');return; }
+    if (loanInput.value) loanHaptics.tap(8);
     loanInput.value='';updateAmount();(loanInput.readOnly?closeAmountButton:loanInput).focus({preventScroll:true});
   };
   closeAmountButton.onclick=e=>{
@@ -24816,6 +25001,7 @@ function quickTablePayment(rateIndex, years, rounding) {
         clearLens();
         g.lens = true;
         follow(hit(g.cx,g.cy) || cell);
+        if (g.type === 'touch') loanHaptics.gesture(12);
       }, 400);
     }
   }, { capture:true, passive:true });
@@ -24906,6 +25092,7 @@ function quickTablePayment(rateIndex, years, rounding) {
       marks.forEach(set => [...set].forEach(id => { if (Number(id.split(':')[1]) === oldYear) set.delete(id); }));
       axes.forEach(axis => { if (axis.year === oldYear) axis.year = null; });
       prefs.years[editing.col] = year; persist('years'); render();
+      if (e.isTrusted && e.submitter) loanHaptics.gesture(20);
     }
     const button = closeEditor();
     if (year !== oldYear) flashYearApplied(button);
