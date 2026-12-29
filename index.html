@@ -8173,6 +8173,12 @@ const loanHaptics = (() => {
     captureGesture: ms => capture(ms, contact),
     tap: ms => send(current(), ms),
     gesture: ms => send(contact, ms),
+    // 表單送出時 click 已結束，核對這一次觸控的實際套用按鈕。
+    yearSubmit(e, failed) {
+      if (!contact || !click || !e.isTrusted || !e.submitter?.contains(click.target)) return;
+      if (failed) this.alert(false);
+      else send(contact, 20);
+    },
     alert(info) {
       if (info) { send(current(), 8); return; }
       if (document.hidden || contact?.used || performance.now() < warningUntil) return;
@@ -8185,7 +8191,7 @@ const loanHaptics = (() => {
 
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.29M";
+const APP_VERSION = "2026.12.29N";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -10349,7 +10355,9 @@ function showAppAlert(message, onClose, opts) {
   beginAppModalOpen(backdrop, closeAppAlert);
   backdrop.classList.add('show');
   loanNotifications.updatePosition();
-  if (loanHaptics.mobile) loanHaptics.alert(opts.kind === 'info'); else
+  if (loanHaptics.mobile) {
+    if (opts.variant !== 'temporary-startup') loanHaptics.alert(opts.kind === 'info');
+  } else
   try { if (navigator.vibrate) navigator.vibrate([30, 50, 30]); } catch {}
   $('#appAlertBtn')?.focus({ preventScroll: true });
 }
@@ -10357,7 +10365,12 @@ function showAppAlert(message, onClose, opts) {
 // 三個面板的說明按鈕共用相同事件
 $$('[data-method-info]').forEach((b) => b.addEventListener('click', showMethodInfo));
 
-$('#appAlertBtn')?.addEventListener('click', () => closeAppAlert(true));
+$('#appAlertBtn')?.addEventListener('click', () => {
+  const backdrop = $('#appAlert');
+  const visible = backdrop && !backdrop.hidden;
+  closeAppAlert(true);
+  if (visible && backdrop.hidden) loanHaptics.tap(8);
+});
 $('#appAlert')?.addEventListener('click', (e) => {
   if (e.target === $('#appAlert')) closeAppAlert();
 });
@@ -12868,7 +12881,7 @@ function detachCalcKeyListener() {
   document.removeEventListener('keydown', calcOnKeyDown, true);
 }
 
-function calcPress(key) {
+function calcPress(key, fromAmountClear = false) {
   calcFlashButton(key);
   if (!loanHaptics.mobile) calcHaptic(key);
   // 被整數政策忽略的鍵不改 exprFull 或原值取代狀態。
@@ -12882,7 +12895,10 @@ function calcPress(key) {
     calcKeyboard.exactHead = null;
     calcKeyboard.pristine = false;
     calcUpdateDisplay();
-    if (loanHaptics.mobile && (cur)) calcHaptic(key);
+    if (loanHaptics.mobile && cur) {
+      if (fromAmountClear) loanHaptics.tap(8);
+      else calcHaptic(key);
+    }
     return;
   }
   if (key === 'BACK') {
@@ -22764,7 +22780,7 @@ window.addEventListener('resize', () => {
     });
     el.addEventListener('input', onChange);
   });
-  Y('#ytDataConfirm')?.addEventListener('click',()=>{const previousIssues = Object.keys(ytIssues).length; ['$state','$fields','stepsTouched'].forEach(clearYouthIssue);persist();markStale(); if (Object.keys(ytIssues).length < previousIssues) loanHaptics.tap(8);});
+  Y('#ytDataConfirm')?.addEventListener('click',()=>{const previousIssues = Object.keys(ytIssues).length; ['$state','$fields','stepsTouched'].forEach(clearYouthIssue);persist();markStale(); if (Object.keys(ytIssues).length < previousIssues) loanHaptics.tap(20);});
   Y('#ytResetSteps').addEventListener('click', () => { 
     const beforeSteps = STEP_IDS.map(id => raw(Y(id)));
     const wasManual = stepsTouched.some(Boolean) || own(ytIssues, 'stepsTouched') || STEP_IDS.some(id => own(ytIssues, id));
@@ -24851,7 +24867,7 @@ function quickTablePayment(rateIndex, years, rounding) {
     } else if(e.key==='Enter'){e.preventDefault();loanInput.blur();}
   });
   id('amountClear').onclick=()=>{
-    if (amountPadOpen()) { calcPress('C');return; }
+    if (amountPadOpen()) { calcPress('C', true);return; }
     if (loanInput.value) loanHaptics.tap(8);
     loanInput.value='';updateAmount();(loanInput.readOnly?closeAmountButton:loanInput).focus({preventScroll:true});
   };
@@ -25086,13 +25102,13 @@ function quickTablePayment(rateIndex, years, rounding) {
     e.preventDefault(); if (!editing) return;
     if (yearPadOpen()) closeCalcKeyboard(true);
     const raw = input.value.trim(), year = Number(raw), oldYear = prefs.years[editing.col];
-    if (!/^\d+$/.test(raw) || !Number.isInteger(year) || year < 1 || year > 50) { error.textContent = '請輸入 1～50 的整數年期。'; input.focus(); return; }
-    if (year !== oldYear && prefs.years.includes(year)) { error.textContent = '這個年期已經在表內，請選擇其他年期。'; input.focus(); return; }
+    if (!/^\d+$/.test(raw) || !Number.isInteger(year) || year < 1 || year > 50) { error.textContent = '請輸入 1～50 的整數年期。'; input.focus(); loanHaptics.yearSubmit(e, true); return; }
+    if (year !== oldYear && prefs.years.includes(year)) { error.textContent = '這個年期已經在表內，請選擇其他年期。'; input.focus(); loanHaptics.yearSubmit(e, true); return; }
     if (year !== oldYear) {
       marks.forEach(set => [...set].forEach(id => { if (Number(id.split(':')[1]) === oldYear) set.delete(id); }));
       axes.forEach(axis => { if (axis.year === oldYear) axis.year = null; });
       prefs.years[editing.col] = year; persist('years'); render();
-      if (e.isTrusted && e.submitter) loanHaptics.gesture(20);
+      if (storageAvailable) loanHaptics.yearSubmit(e, false);
     }
     const button = closeEditor();
     if (year !== oldYear) flashYearApplied(button);
