@@ -8131,7 +8131,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.29K";
+const APP_VERSION = "2026.12.29L";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -15050,7 +15050,7 @@ async function captureExportRootSlices(rootEl, opts) {
       windowHeight: captureWindowHeight
     });
     if (opts.consumePdfDetail) {
-      opts.consumePdfDetail(finalize(canvas), true, true);
+      await opts.consumePdfDetail(finalize(canvas), true, true);
       return [];
     }
     return [finalize(canvas)];
@@ -15102,7 +15102,7 @@ async function captureExportRootSlices(rootEl, opts) {
       });
       const pageSlice = finalizeSlice(sliceCanvas);
       if (opts.consumePdfDetail) {
-        opts.consumePdfDetail(pageSlice, range === ranges[0], range === ranges[ranges.length - 1]);
+        await opts.consumePdfDetail(pageSlice, range === ranges[0], range === ranges[ranges.length - 1]);
         continue;
       }
       slices.push(opts.pdfPageMaxCssHeight && top > 0 && !opts.pdfContinuousPage
@@ -15355,7 +15355,7 @@ async function capturePdfDetailLogicalPage(rootEl) {
   let top = pad;
   const pdfSegments = [];
   // 先取得各片高度才能建立 PDF 頁面；只保留本頁的 JPEG 和座標。
-  function consumePdfDetail(canvas, first, last) {
+  async function consumePdfDetail(canvas, first, last) {
     let cropped;
     try {
       if (canvas.width !== width || canvas.height <= 0 || canvas.width > BROWSER_CANVAS_MAX_PX || canvas.height > BROWSER_CANVAS_MAX_PX) {
@@ -15366,7 +15366,7 @@ async function capturePdfDetailLogicalPage(rootEl) {
       if (firstInk < 0 || lastInk < 0) throw new Error('blank PDF detail edge');
       cropped = cropPdfDetailSegment(canvas, firstInk, lastInk + 1);
       if (cropped !== canvas) canvas.width = 0;
-      const imgData = cropped.toDataURL('image/jpeg', PDF_JPEG_QUALITY);
+      const imgData = await encodePdfJpeg(cropped);
       pdfSegments.push({ imgData, height: cropped.height, top });
       top += cropped.height;
     } finally {
@@ -15393,10 +15393,11 @@ async function buildResultsPdf(context) {
       pages = await captureExportRootForPdf(node);
       normalizePdfCanvases(pages);
       for (const raw of pages) {
+        await yieldPdfTask();
         const page = finalizePdfPageCanvas(raw, context.width);
         try {
           if (page !== raw) raw.width = 0;
-          pdf = appendPdfPage(pdf, page, context.width);
+          pdf = await appendPdfPage(pdf, page, context.width);
         } finally {
           page.width = 0;
         }
@@ -15414,7 +15415,7 @@ async function buildResultsPdf(context) {
       const node = await buildExportDetailPart(groups[i], i === 0, context);
       try {
         const page = await capturePdfDetailLogicalPage(node);
-        pdf = appendPdfPage(pdf, page, context.width);
+        pdf = await appendPdfPage(pdf, page, context.width);
       } finally {
         node.remove();
       }
@@ -15641,20 +15642,45 @@ function clearExportBtnBusy(btn) {
   if (labelEl) labelEl.textContent = original;
 }
 
-function fitCanvasToPdfPage(canvas, cssWidth) {
+// 分段讓出主執行緒。只交付 JPEG 位元組，尺寸、品質與原版相同。
+async function yieldPdfTask() {
+  if (typeof window.scheduler?.yield === 'function') await window.scheduler.yield();
+  else await new Promise(resolve => setTimeout(resolve, 0));
+}
+
+async function encodePdfJpeg(canvas) {
+  await yieldPdfTask();
+  if (typeof canvas.toBlob === 'function') {
+    try {
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', PDF_JPEG_QUALITY));
+      if (blob?.type === 'image/jpeg' && blob.size > 4 && typeof blob.arrayBuffer === 'function') {
+        const bytes = new Uint8Array(await blob.arrayBuffer());
+        if (bytes.length === blob.size && bytes[0] === 0xff && bytes[1] === 0xd8 &&
+            bytes[bytes.length - 2] === 0xff && bytes[bytes.length - 1] === 0xd9) return bytes;
+      }
+    } catch (_) {
+      // 舊瀏覽器或系統無法讀取 Blob 時，沿用原本的同步編碼。
+    }
+  }
+  const data = canvas.toDataURL('image/jpeg', PDF_JPEG_QUALITY);
+  if (!data.startsWith('data:image/jpeg;base64,/9j/')) throw new Error('Cannot encode PDF JPEG');
+  return data;
+}
+
+async function fitCanvasToPdfPage(canvas, cssWidth) {
   const pageW = cssWidth || EXPORT_LAYOUT_WIDTH;
   const pageH = canvas.height * pageW / canvas.width;
   if (!Number.isFinite(pageH) || pageH <= 0 || pageW > JSPDF_PAGE_MAX_PX || pageH > JSPDF_PAGE_MAX_PX) {
     throw new Error('PDF page exceeds safe dimensions');
   }
-  return { pageW, pageH, imgData: canvas.toDataURL('image/jpeg', PDF_JPEG_QUALITY) };
+  return { pageW, pageH, imgData: await encodePdfJpeg(canvas) };
 }
 
-function appendPdfPage(pdf, pageCanvas, cssWidth) {
+async function appendPdfPage(pdf, pageCanvas, cssWidth) {
   const { jsPDF } = window.jspdf;
   const { pageW, pageH, imgData } = pageCanvas.pdfSegments
     ? getPdfDetailPageFormat(pageCanvas, cssWidth)
-    : fitCanvasToPdfPage(pageCanvas, cssWidth);
+    : await fitCanvasToPdfPage(pageCanvas, cssWidth);
   if (!pdf) {
     pdf = new jsPDF({
       unit: 'px',
@@ -15665,14 +15691,16 @@ function appendPdfPage(pdf, pageCanvas, cssWidth) {
   } else {
     pdf.addPage([pageW, pageH], pageW >= pageH ? 'l' : 'p');
   }
+  // 每頁每段各用獨立鍵，避免 jsPDF 因相似的影像前段而重用先前的圖片。
+  const alias = "page-" + pdf.getNumberOfPages();
   if (pageCanvas.pdfSegments) {
     const scale = pageCanvas.width / pageW;
-    pageCanvas.pdfSegments.forEach(segment => {
+    pageCanvas.pdfSegments.forEach((segment, index) => {
       pdf.addImage(segment.imgData, 'JPEG',
-        0, segment.top / scale, pageW, segment.height / scale, undefined, PDF_IMAGE_COMPRESS);
+        0, segment.top / scale, pageW, segment.height / scale, alias + '-' + index, PDF_IMAGE_COMPRESS);
     });
   } else {
-    pdf.addImage(imgData, 'JPEG', 0, 0, pageW, pageH, undefined, PDF_IMAGE_COMPRESS);
+    pdf.addImage(imgData, 'JPEG', 0, 0, pageW, pageH, alias, PDF_IMAGE_COMPRESS);
   }
   return pdf;
 }
@@ -15680,6 +15708,7 @@ function appendPdfPage(pdf, pageCanvas, cssWidth) {
 async function exportAsPdf() {
   await withExportLock(async (context) => {
     const pdf = await buildResultsPdf(context);
+    await yieldPdfTask();
     pdf.save(exportFileName('pdf', context));
     showToast('已下載PDF');
   }, '正在產生 PDF…', exportBtnOf('pdf'), 'PDF  生成中');
@@ -20822,6 +20851,8 @@ updateCalcButton();
       if (!g.horizontal) {
         if (Math.max(dx, dy) < 8) return;
         g.moved = true;
+        // 模式列已判定為拖曳，避免放手的補點擊提交尚未換頁的輸入。
+        if (calcOutsidePress?.id === g.id) calcOutsidePress.moved = true;
         if (dy >= 8 && dy >= dx) { finishDrag(true); return; }
         if (dx < dy * 1.4) return;
         g.horizontal = true;
@@ -20838,6 +20869,13 @@ updateCalcButton();
         return !btn.disabled && e.clientX >= b.left && e.clientX <= b.right && e.clientY >= b.top && e.clientY <= b.bottom;
       });
       if (!button || button.dataset.mode === g.mode) return;
+      // 真正跨入另一個模式時，先沿用點選分頁的完成流程。原地移動不提交。
+      if (calcKeyboard.backdropEl) {
+        if (calcKeyboard.localEditor || !panels[g.mode]?.contains(calcKeyboard.inputEl) ||
+            getTopAppModal() !== calcKeyboard.backdropEl) { finishDrag(true); return; }
+        closeCalcKeyboard(true);
+        if (getTopAppModal() || document.body.dataset.mode !== g.mode) { finishDrag(true); return; }
+      }
       g.mode = button.dataset.mode;
       if (g.trusted) appStorage.markModeDragAction(e);
       applyMode(g.mode);
