@@ -3596,7 +3596,9 @@ if ("serviceWorker" in navigator) {
     .yt-step-custom { display: none; color: #8A6218; font-weight: 600; }
     .yt-step.edited .yt-step-calc { display: none; }
     .yt-step.edited .yt-step-custom { display: inline; }
-    .yt-step.edited .input-box:has(> .calc-field) { border-color: #E0B04A; }
+    /* 自訂狀態只標底色，啟用內建鍵盤時仍採用原有的綠框。 */
+    .yt-step.edited .input-box:has(> .calc-field) { background-color: #FFF8DF; }
+    .yt-step.edited .input-box:has(> .calc-field):hover:not(:has(> .calc-active)) { border-color: #ebebeb; }
     .yt-step .input-box { height: 44px; min-height: 44px; }
     .yt-step .input-box:has(> .calc-field) > .calc-field {
       padding: 0 9px; font-size: 15px; height: 44px; min-height: 44px;
@@ -4163,14 +4165,20 @@ if ("serviceWorker" in navigator) {
     @media (hover: hover) and (pointer: fine) {
       #modeYouth #ytResetSteps:hover { color: var(--teal-dark); }
       #modeYouth #ytResetSteps:hover .yt-reset-symbol { background: var(--teal); color: #fff; }
-      #modeYouth #ytResetSteps:hover svg { transform: rotate(55deg); }
+      #modeYouth #ytResetSteps:hover svg { transform: translateY(0) rotate(55deg); }
     }
     #ytResetSteps[hidden] { display:none; }
     #ytResetSteps .yt-reset-symbol {
       display:inline-grid;place-items:center;width:1.42em;height:1.42em;
       border-radius:50%;vertical-align:middle;pointer-events:none;
+      /* 分開對齊圓底與靜止的箭頭，保留文字行高及點擊範圍。 */
+      /* 隨原有桌面縮放由 1 倍到 1.2 倍，位移從 -2.75px 過渡至 -1.5px。 */
+      transform:translateY(calc(-2.75px + (var(--app-scale) - 1) * 6.25px));
     }
-    #ytResetSteps svg { width:1.06em;height:1.06em; }
+    @media (max-width:340px) {
+      #ytResetSteps .yt-reset-symbol { transform:translateY(-2px); }
+    }
+    #ytResetSteps svg { width:1.06em;height:1.06em;transform:translateY(.5px); }
     #ytResetSteps .yt-reset-action { pointer-events:none; }
     @media (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference) {
       #ytResetSteps .yt-reset-symbol { transition:color .15s,background-color .15s; }
@@ -8226,7 +8234,7 @@ const loanHaptics = (() => {
 
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.29O";
+const APP_VERSION = "2026.12.29P";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
