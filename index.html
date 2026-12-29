@@ -4105,6 +4105,30 @@ if ("serviceWorker" in navigator) {
       }
     }
 
+    /* 沿用 1.6em 提示、1.5em 默認值的原有行高。以零寬元素定位字面基線，避免字型預設行距推偏小字。 */
+    @media screen and (hover: none) and (pointer: coarse) {
+      .mode-panel label > :is(.yt-opt-tag, .yt-fix-tag, .yt-cap-max):not([hidden]) {
+        display: inline-block; line-height: 1; padding-block: 1px; white-space: nowrap;
+      }
+      .mode-panel label > :is(.yt-opt-tag, .yt-fix-tag, .yt-cap-max)::after {
+        content: ""; display: inline-block; width: 0; height: 1.6em;
+        vertical-align: -.385em; pointer-events: none;
+      }
+      .mode-panel label > .yt-cap-max::after { height: 1.5em; vertical-align: -.345em; }
+    }
+    @media screen and (hover: hover) and (pointer: fine) {
+      body:not(.is-app-scaled) .mode-panel label > .yt-opt-tag:not([hidden]) {
+        display: inline-block; line-height: 1; padding-block: 1px; white-space: nowrap;
+      }
+      body:not(.is-app-scaled) .mode-panel label > .yt-opt-tag::after {
+        content: ""; display: inline-block; width: 0; height: 1.6em;
+        vertical-align: -.39em; pointer-events: none;
+      }
+    }
+    @media screen and (hover: hover) and (pointer: fine) and (resolution: 1.25dppx) {
+      .is-app-scaled .mode-panel label > .yt-opt-tag { padding-block: 1.22px .78px; }
+    }
+
     /* 還原階梯利率：提示只在能懸停的滑鼠上出現，保留原本的按壓與觸控行為。 */
     @media (hover: hover) and (pointer: fine) {
       #modeYouth #ytResetSteps { border-radius: 5px; }
@@ -8095,7 +8119,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.29I";
+const APP_VERSION = "2026.12.29J";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
