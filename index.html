@@ -4129,6 +4129,18 @@ if ("serviceWorker" in navigator) {
       .is-app-scaled .mode-panel label > .yt-opt-tag { padding-block: 1.22px .78px; }
     }
 
+    /* 只為開啟中的長頁面準備捲動層。保留原生捲動與字型繪製。 */
+    @media (hover: hover) and (pointer: fine) {
+      .spec-sheet:not([hidden]) > .spec-sheet-scroll {
+        will-change: scroll-position;
+      }
+      /* 公式內文沿用不透明底色，保留桌面文字的邊緣繪製。 */
+      #bdFlowSheet > .spec-sheet-scroll { background-color: inherit; }
+    }
+    /* 修正規定內文供閱讀，按住以滾輪捲動或選取時維持正常對比。 */
+    #cbSheetBody .spec-body.tappable { cursor: auto; }
+    #cbSheetBody .spec-body.tappable:active { opacity: 1; }
+
     /* 還原階梯利率：提示只在能懸停的滑鼠上出現，保留原本的按壓與觸控行為。 */
     @media (hover: hover) and (pointer: fine) {
       #modeYouth #ytResetSteps { border-radius: 5px; }
@@ -8119,7 +8131,7 @@ function createThresholdUI() {
 })(window);
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.29J";
+const APP_VERSION = "2026.12.29K";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -16270,7 +16282,14 @@ function initGeneralMoneyFit() {
       scheduleGeneralMoneyFit();
     }).observe(grid);
   }
-  window.addEventListener('resize', scheduleGeneralMoneyFit);
+  // 工具列收合只改高度時，不重設金額字級。欄寬仍由上方觀察器追蹤。
+  let fitWidth = window.innerWidth, fitDpr = window.devicePixelRatio;
+  window.addEventListener('resize', () => {
+    if (typeof ResizeObserver === 'function' && fitWidth === window.innerWidth && fitDpr === window.devicePixelRatio) return;
+    fitWidth = window.innerWidth;
+    fitDpr = window.devicePixelRatio;
+    scheduleGeneralMoneyFit();
+  });
   if (document.fonts) document.fonts.ready.then(scheduleGeneralMoneyFit);
   scheduleGeneralMoneyFit();
 }
@@ -18856,11 +18875,15 @@ updateCalcButton();
       segments: bdRateType === 'multi' ? bdCopy(bdSegs) : [] };
   }
   /* 只標記需要整組換行的算式；算子與數值的排列由公式專用 CSS 負責。 */
+  let flowRowWidth = -1, flowScreenWidth = -1, flowDpr = 0;
   function fitBdFlowRows() {
     const sheet = B('#bdFlowSheet');
     if (!sheet || sheet.hidden) return;
     const rows = [...sheet.querySelectorAll('.bd-flow-line')];
+    flowScreenWidth = window.innerWidth;
+    flowDpr = window.devicePixelRatio;
     rows.forEach(row => row.classList.remove('bd-flow-stacked'));
+    flowRowWidth = B('#bdFlowBody').getBoundingClientRect().width;
     rows.filter(row => [...row.querySelectorAll('.bd-flow-value')].some(value => value.scrollWidth > value.clientWidth + 1))
       .forEach(row => row.classList.add('bd-flow-stacked'));
   }
@@ -19413,7 +19436,12 @@ updateCalcButton();
   window.addEventListener('resize', () => {
     if (bdFlowSheet.hidden) return;
     cancelAnimationFrame(bdFlowResize);
-    bdFlowResize = requestAnimationFrame(fitBdFlowRows);
+    bdFlowResize = requestAnimationFrame(() => {
+      // 保留換期、展開及開窗時的排版。只略過可用寬度未變的視窗高度調整。
+      if (bdFlowSheet.hidden) return;
+      if (flowScreenWidth !== window.innerWidth || flowDpr !== window.devicePixelRatio ||
+          flowRowWidth !== B('#bdFlowBody').getBoundingClientRect().width) fitBdFlowRows();
+    });
   });
   // 步驟標題可點按收合，也可起滑。期數選單及關閉鍵保留原操作。
   bindInfoSheetSwipe(bdFlowSheet, closeBdFlow, 'input, select, textarea, button:not([data-bd-flow-toggle])');
