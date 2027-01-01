@@ -8234,7 +8234,7 @@ const loanHaptics = (() => {
 
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.30A";
+const APP_VERSION = "2026.12.31A";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -23486,6 +23486,21 @@ window.addEventListener('resize', () => {
       pressOnBackdrop = false;
     });
     Y('#ytBaseSetCard')?.addEventListener('click', (e) => e.stopPropagation());
+    // 與持買比率相同，單指左右滑視為取消。只能關閉手勢開始時的那一層。
+    let swipeSeq = null;
+    dlg.addEventListener('touchstart', (e) => {
+      const top = getTopAppModal();
+      const editing = top === calcKeyboard.backdropEl && calcKeyboard.inputEl === fld;
+      swipeSeq = top === dlg || (editing && e.target.closest('#ytBaseSetCard')) ? dlgSeq : null;
+    }, { passive: true });
+    bindInfoSheetSwipe(dlg, () => {
+      if (swipeSeq !== dlgSeq || dlg.hidden || dlg.dataset.modalClosing === '1') return;
+      const top = getTopAppModal();
+      if (top === calcKeyboard.backdropEl && calcKeyboard.inputEl === fld) closeCalcKeyboard(false);
+      else if (top !== dlg) return;
+      pressOnBackdrop = false;
+      closeDlg();
+    }, 'input, textarea, select, button, .input-box');
     document.addEventListener('keydown', (e) => {
       // 計算鍵盤疊在視窗上方時，Esc 先交給鍵盤處理
       if (e.key !== 'Escape' || dlg.hidden) return;
