@@ -7767,17 +7767,22 @@ async function repairThresholdLegacy({ group, raw, defaults, parse, validate, ga
     status.textContent = '修改尚未套用，請核對後按「確認修正並保留」。'; refreshIntent();
   }));
   reset.addEventListener('click', () => {
+    const changed = !useDefaults;
     inputs.forEach(({ input, row, field, flag }) => { input.value = String(defaults[row][field] ?? ''); input.removeAttribute('aria-invalid'); flag.hidden = true; });
     useDefaults = true; structurallyReviewed = true; reviewed.checked = false; error.hidden = true;
     status.textContent = '已填入本組預設，尚未套用。請核對後按「確認使用本組預設」。'; refreshIntent();
+    if (changed) loanHaptics.tap(8);
   });
   restore.addEventListener('click', () => {
+    const changed = loanHaptics.mobile && (useDefaults || reviewed.checked || structurallyReviewed ||
+      inputs.some(({ input, row, field }) => input.value !== initial[row][field].value));
     inputs.forEach(({ input, row, field, flag }) => {
       const entry = initial[row][field]; input.value = entry.value; flag.hidden = !entry.problem;
       if (entry.problem) input.setAttribute('aria-invalid', 'true'); else input.removeAttribute('aria-invalid');
     });
     useDefaults = false; structurallyReviewed = false; reviewed.checked = false; error.hidden = true;
     status.textContent = '已還原表格中的原始內容，尚未套用任何修改。'; refreshIntent();
+    if (changed) loanHaptics.tap(8);
   });
 
   return new Promise(resolve => {
@@ -7798,6 +7803,7 @@ async function repairThresholdLegacy({ group, raw, defaults, parse, validate, ga
     confirm.addEventListener('click', () => {
       if (settled) return;
       if (incompleteShape && !structurallyReviewed && !reviewed.checked && !useDefaults) {
+        loanHaptics.failedTap();
         error.textContent = '請先核對所有欄位，並勾選已確認留白的設定意義。'; error.hidden = false; reviewed.focus(); return;
       }
       const rows = defaults.map((_, row) => Object.fromEntries(inputs.filter(entry => entry.row === row).map(entry => [entry.field, entry.input.value.trim()])));
@@ -7807,6 +7813,7 @@ async function repairThresholdLegacy({ group, raw, defaults, parse, validate, ga
         normalized = parse(group, rows);
         validate(group, normalized);
       } catch (_) {
+        loanHaptics.failedTap();
         error.textContent = '仍有不合法的欄位。請依上方範圍修正；啟用的縣市必須填寫有效金額。原資料尚未更動。'; error.hidden = false;
         inputs.find(entry => entry.input.getAttribute('aria-invalid') === 'true')?.input.focus();
         error.scrollIntoView({ block: 'nearest' }); return;
@@ -7816,6 +7823,7 @@ async function repairThresholdLegacy({ group, raw, defaults, parse, validate, ga
       actions.querySelectorAll('button').forEach(button => { button.disabled = true; });
       delete overlay.dataset.repairGroup;
       resolve({ rows: copy(normalized), useDefaults });
+      loanHaptics.tap(20);
     });
     card.focus({ preventScroll: true });
   });
@@ -7973,7 +7981,7 @@ function createThresholdUI() {
     if(differs&&!notice) {
       notice=document.createElement('div');notice.id='thresholdUpdateNotice';notice.setAttribute('role','status');
       notice.innerHTML='<span>其他分頁已更新門檻設定。本頁仍有尚未套用的設定。</span><button type="button">重新載入套用</button>';
-      notice.querySelector('button').onclick=()=>location.reload();
+      notice.querySelector('button').onclick=()=>{ loanHaptics.tap(12); location.reload(); };
       document.querySelector('.sticky-top')?.append(notice);
     }
     if(notice)notice.hidden=!differs;
@@ -8207,6 +8215,21 @@ const loanHaptics = (() => {
   }
   return {
     mobile, capture,
+    // 重試的結果只回給觸發它的那次觸控。其他觸控、離開頁面或已回饋時略過。
+    captureResult() {
+      const token = current();
+      if (!token || token.used) return nothing;
+      return ok => {
+        if (token !== contact || token.used) return;
+        if (ok) send(token, 20);
+        else this.alert(false);
+      };
+    },
+    failedTap() { if (current()) this.alert(false); },
+    // 換欄、滑動收起和背景提交不屬於按「完成」。
+    rejectedDone() {
+      if (current() && click.target?.closest?.('.calc-btn-done')) this.alert(false);
+    },
     step(e, ms) {
       // 只有已切換的分頁、十字放手新增標記可在同一次接觸中再次回饋。
       if (!contact || e.pointerType !== 'touch' || !e.isPrimary || !e.isTrusted ||
@@ -8236,7 +8259,7 @@ const loanHaptics = (() => {
 
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2027.01.01A";
+const APP_VERSION = "2027.01.01B";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -8445,7 +8468,10 @@ function VERSION_LINE_TEXT() { return '貸款試算 · 更新日 ' + APP_VERSION
         status.style.cssText = 'position:relative;margin:8px auto;padding:12px;width:calc(100% - 24px);max-width:620px;box-sizing:border-box;background:#fff7e5;color:#593900;border:1px solid #c99024;border-radius:12px;font-size:14px;';
         const message = doc.createElement('div'); message.id = 'storageStatusMessage'; status.append(message);
         const retry = doc.createElement('button'); retry.id = 'storageRetry'; retry.type = 'button'; retry.textContent = '重新儲存';
-        retry.style.cssText = 'min-height:40px;margin-top:8px;padding:6px 14px'; retry.onclick = () => { retryPending().catch(() => {}); }; status.append(retry);
+        retry.style.cssText = 'min-height:40px;margin-top:8px;padding:6px 14px'; retry.onclick = () => {
+          const acknowledge = loanHaptics.captureResult();
+          retryPending().then(acknowledge, () => acknowledge(false));
+        }; status.append(retry);
         (doc.querySelector('.sticky-top') || doc.body).append(status);
       }
       status.hidden = !error && !legacyPending;
@@ -12686,6 +12712,7 @@ function calcCommitValue(rawExpr) {
 
   if (fullNum !== null || exactRat) {
     if (!calcKeyboard.allowNegative && (exactRat ? exactRat.n < 0n : fullNum < 0)) {
+      loanHaptics.rejectedDone();
       setCalcFieldStoredValue(input, '');
       showToast('', { hint: true, hintHtml: NEGATIVE_INPUT_HINT_HTML });
       dispatchCalcCommit(input);
@@ -12703,6 +12730,7 @@ function calcCommitValue(rawExpr) {
     /* 第2批產品決策：嚴格整數欄算出小數時提示並「清空」value／raw／保存，
        不再還原開鍵盤前的舊值；依賴該欄的舊結果也要一起失效。 */
     if (strictReject) {
+      loanHaptics.rejectedDone();
       /* 第2批產品決策：嚴格整數欄算出小數時提示並清空 value／raw／保存，
          不再還原開鍵盤前的舊值；依賴該欄的舊結果一併失效。 */
       clearCalcField(input);
@@ -12716,6 +12744,7 @@ function calcCommitValue(rawExpr) {
     /* 齒輪的成數上限：0% 會讓主表永遠算不出來（主表成數必須大於 0），
        是「設定得起來但永遠無效」的矛盾。留白才是「不設限」的正確表達方式。 */
     if (isCapRatioInput(input) && (exactRat ? calcCompareExactToNumber(exactRat, 1) < 0 : fullNum < 1)) {
+      loanHaptics.rejectedDone();
       clearCalcField(input);
       showToast('', { hint: true, multiline: true,
         hintHtml: hintLines('成數上限請輸入 1%～100%', '留白代表不設限') });
@@ -12728,6 +12757,7 @@ function calcCommitValue(rawExpr) {
     /* 負值改在正式提交才驗（第2批決策）：不允許負數的欄位算出負數時，
        提示並清空，不還原開鍵盤前的舊值。 */
     if (!calcKeyboard.allowNegative && Number.isFinite(fullNum) && fullNum < 0) {
+      loanHaptics.rejectedDone();
       clearCalcField(input);
       showToast('', { hint: true, multiline: true,
         hintHtml: hintLines('此欄位不接受負數', '已清空，請重新輸入') });
@@ -12740,6 +12770,7 @@ function calcCommitValue(rawExpr) {
     const exactText = exactRat && !calcExactOutsideFieldRange(input, exactRat)
       ? calcExactAtPrecisionText(exactRat, visibleDecimalsOf(input), calcFieldRounds(input)) : null;
     if (exactText !== null && !calcDecimalRoundtrips(exactText)) {
+      loanHaptics.rejectedDone();
       clearCalcField(input);
       calcPrecisionToast();
       calcKeyboard.exprFull = null;
@@ -12752,6 +12783,7 @@ function calcCommitValue(rawExpr) {
       : clampFieldNumeric(input, fullNum);
     // 個評成數完成時至少為 1%；拒絕截整後的 0，不讓上限同步改填預設 80%。
     if (clampedNum === null || (input.id === 'bdRatio' && clampedNum < 1)) {
+      loanHaptics.rejectedDone();
       setCalcFieldStoredValue(input, '');
       clampFieldToast(input, beforeStr, '');
     } else {
@@ -12762,6 +12794,7 @@ function calcCommitValue(rawExpr) {
     /* 算式無法解析（含除以 0、結果非有限數）。
        絕不能把算式字串寫進正式欄位——之後 getCalcFieldNumeric() 會把它當 0，
        整張還款表默默用 0 算下去。改成還原開鍵盤前的值並明講原因。 */
+    loanHaptics.rejectedDone();
     const prev = calcKeyboard.prevValid;
     calcKeyboard.priceDigitEntered = false; // 無效算式還原原值，未提交新總價
     if (prev !== '' && prev != null) setCalcFieldStoredValue(input, prev);
@@ -13009,7 +13042,10 @@ function calcPress(key, fromAmountClear = false) {
     }
     calcKeyboard.pristine = false;
     calcUpdateDisplay();
-    if (loanHaptics.mobile && (exactVal !== null || result !== null)) calcHaptic(key);
+    if (loanHaptics.mobile) {
+      if (exactVal !== null || result !== null) calcHaptic(key);
+      else if (cur) loanHaptics.failedTap();
+    }
     return;
   }
   if (key === '%') {
@@ -13249,9 +13285,11 @@ function renderCalcSheet() {
   backdrop.querySelector('.calc-btn-done').addEventListener('click', (e) => {
     if (backdrop._calcIgnoreClick) { e.preventDefault(); e.stopPropagation(); return; }
     e.stopPropagation();
-    calcHaptic('DONE');
+    if (!loanHaptics.mobile) calcHaptic('DONE');
     calcFlashButton('DONE');
     closeCalcKeyboard(true);
+    // 無效時原本的拒絕分支已使用這次觸控，僅成功時才會送出完成回饋。
+    if (loanHaptics.mobile) calcHaptic('DONE');
   });
   backdrop.querySelectorAll('[data-key]').forEach((btn) => {
     btn.addEventListener('click', (e) => {
@@ -21164,6 +21202,7 @@ updateCalcButton();
     bar.classList.remove('show');
     if (deferred) {
       deferred.prompt();
+      loanHaptics.tap(12);
       try { await deferred.userChoice; } catch (e) {}
       deferred = null;
     }
@@ -24760,7 +24799,10 @@ function quickTablePayment(rateIndex, years, rounding) {
     commit(raw) {
       const exact = raw ? calcEvalExprExactSub(raw) : null;
       input.value = exact && ratIsInt(exact) ? ratToDecStr(exact) : '';
-      if (raw && !input.value) error.textContent = '請輸入 1～50 的整數年期。';
+      if (raw && !input.value) {
+        loanHaptics.rejectedDone();
+        error.textContent = '請輸入 1～50 的整數年期。';
+      }
     },
     closed() {
       input.classList.remove('qt-year-pristine');
@@ -24989,7 +25031,10 @@ function quickTablePayment(rateIndex, years, rounding) {
       const invalid=text && (value===null || parseWan(value)===null);
       loanInput.value=!text?'':invalid?calcKeyboard.prevValid:value;
       updateAmount();
-      if (invalid) id('amountError').textContent='算式或金額無效，已還原原值。';
+      if (invalid) {
+        loanHaptics.rejectedDone();
+        id('amountError').textContent='算式或金額無效，已還原原值。';
+      }
     },
     closed() {
       loanInput.classList.remove('amt-pristine');
