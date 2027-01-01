@@ -4494,6 +4494,8 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
 /* 速算表專用。讓未長按的手指保留原生捲動。 */
 #quickTableSheet .qt-cell{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 #quickTableSheet .qt-cell.qt-pointer-return:focus-visible{outline:none}
+/* 依數字本體置中，逗號的下伸部不參與對齊。保留按鈕、金框及列高。 */
+#quickTableSheet .qt-cell, #quickTableSheet .qt-rate-button { text-box: trim-both cap alphabetic; }
 #quickTableSheet[data-tracking="moving"] .qt-cell[aria-pressed=true]::before{opacity:.64}
 #amountDialog [hidden]{display:none!important}
 /* 原手指仍按著金框時，避免瀏覽器改為選取剛浮出的文字。 */
@@ -8234,7 +8236,7 @@ const loanHaptics = (() => {
 
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2026.12.31A";
+const APP_VERSION = "2027.01.01A";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -22953,13 +22955,92 @@ window.addEventListener('resize', () => {
     loanHaptics.tap(8);
   });
   bindYouthDetailNavigation();
-  Y('#ytPeriodLines').addEventListener('click', () => {
-    if (!last || !(last.youthWan > 0 && last.genWan > 0)) return;
+  function bindYouthPeriodNavigation() {
+    const table = Y('#ytPeriodLines');
     const order = ['all', 'youth', 'general'];
-    periodSrc = order[(order.indexOf(periodSrc) + 1) % order.length];
-    renderPeriod();
-    loanHaptics.tap(8);
-  });
+    let drag = null, blockClick = false;
+
+    function turn(step, swipe) {
+      if (!last || !(last.youthWan > 0 && last.genWan > 0)) return;
+      periodSrc = order[(order.indexOf(periodSrc) + step + order.length) % order.length];
+      renderPeriod();
+      if (swipe) loanHaptics.gesture(8);
+      else loanHaptics.tap(8);
+    }
+    function cancel() {
+      if (drag) blockClick = true;
+      drag = null;
+    }
+    function valid(g) {
+      return g.snapshot === last && g.source === periodSrc && g.head === table.firstElementChild
+        && Math.abs(window.scrollY - g.scrollY) <= 2 && !youthDetailHasSelection()
+        && !document.documentElement.classList.contains('loan-modal-open')
+        && youthDetailNavigationReady();
+    }
+    // 只攔同一次拖動補出的點擊，下一次實際按下即可點選。
+    table.addEventListener('click', e => {
+      if (blockClick && e.detail) { e.preventDefault(); return; }
+      turn(1, false);
+    });
+    document.addEventListener('pointerdown', e => {
+      if (drag || !e.isPrimary) { cancel(); return; }
+      if (!table.contains(e.target)) return;
+      blockClick = false;
+      if (e.button !== 0 || !table.classList.contains('tappable')) return;
+      drag = { id:e.pointerId, x:e.clientX, y:e.clientY, time:e.timeStamp, scrollY:window.scrollY,
+        swipe:e.pointerType === 'touch' && e.clientX > 20 && e.clientX < window.innerWidth - 20
+          && (window.visualViewport?.scale ?? 1) <= 1.01,
+        keyboard:!!calcKeyboard.backdropEl, snapshot:last, source:periodSrc,
+        head:table.firstElementChild, direction:0, farthest:0 };
+      if (e.pointerType === 'touch' && youthDetailHasSelection()) cancel();
+    }, { capture:true, passive:true });
+
+    // 小幅抖動留給原生點擊。首段偏直、斜滑、明顯折返，一律放棄本次翻頁。
+    function track(e) {
+      const g = drag;
+      if (!g || g.id !== e.pointerId) return;
+      const dx = e.clientX - g.x, ax = Math.abs(dx), ay = Math.abs(e.clientY - g.y);
+      if (!g.direction && Math.hypot(ax, ay) < 8) return;
+      blockClick = true;
+      if (!g.swipe || ax < ay * 1.6 || Math.abs(window.scrollY - g.scrollY) > 2 ||
+          (g.direction && (dx * g.direction < 0 || ax < g.farthest - 12))) {
+        cancel(); return;
+      }
+      g.direction = Math.sign(dx);
+      g.farthest = Math.max(ax, g.farthest);
+    }
+    table.addEventListener('pointermove', track, { passive:true });
+    // 只取消已辨識的單指橫滑，避免瀏覽器的慣性手勢吞掉緊接的第一次點擊。
+    table.addEventListener('touchmove', e => {
+      if (drag?.direction && e.touches.length === 1 && e.cancelable) e.preventDefault();
+    }, { passive:false });
+    table.addEventListener('pointerup', e => {
+      const g = drag;
+      if (!g || g.id !== e.pointerId) return;
+      track(e);
+      if (!drag) return;
+      drag = null;
+      if (e.timeStamp - g.time > 700 || !valid(g)) { blockClick = true; return; }
+      // 鍵盤外橫滑沿用收鍵盤的操作。縮放後由瀏覽器平移頁面。
+      if (!g.direction || g.keyboard || getTopAppModal() || (window.visualViewport?.scale ?? 1) > 1.01 ||
+          Math.abs(e.clientX - g.x) < 45) return;
+      if (!table.contains(document.elementFromPoint(e.clientX, e.clientY))) return;
+      turn(-g.direction, true);
+    });
+    table.addEventListener('pointerleave', cancel);
+    // 表格中途重繪時，原先按下的節點可能已移除，收尾事件改送到文件。
+    const finishOutside = e => { if (drag?.id === e.pointerId) cancel(); };
+    document.addEventListener('pointerup', finishOutside);
+    document.addEventListener('pointercancel', finishOutside, true);
+    table.addEventListener('lostpointercapture', cancel);
+    window.addEventListener('scroll', () => {
+      if (drag && Math.abs(window.scrollY - drag.scrollY) > 2) cancel();
+    }, { passive:true });
+    window.addEventListener('blur', cancel);
+    window.addEventListener('resize', cancel);
+    document.addEventListener('visibilitychange', cancel);
+  }
+  bindYouthPeriodNavigation();
   Y('#ytPeriodDots').addEventListener('click', (e) => {
     const u = e.target.closest('[data-punit]');
     if (u) { setPeriodUnit(u.dataset.punit); return; }
