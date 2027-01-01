@@ -3944,6 +3944,32 @@ if ("serviceWorker" in navigator) {
     /* 青安設定只由齒輪接收指標，標題文字不連動。 */
     #modeYouth .field > label:has(> #ytBaseSetBtn) { pointer-events: none; }
     #ytBaseSetBtn { pointer-events: auto; }
+    /* 基準與齒輪預設不同時才提示。僅為說明，不擴大齒輪的點擊範圍。 */
+    #ytBaseCustom:not([hidden]) {
+      display: inline-flex; align-items: center; justify-content: center;
+      margin-left: 2px; height: 17px; padding: 0 6px; border-radius: 5px;
+      font-size: 10.5px; font-weight: 600; line-height: 1; letter-spacing: 0;
+      white-space: nowrap; background: #FFF1D6; color: #895812;
+    }
+    #ytBaseCustom[hidden] { display: none; }
+    #ytRateFold.base-custom .input-box:has(> #ytBase) { background-color: #FFF8DF; }
+    #ytRateFold.base-custom #ytRateFoldSub {
+      display: inline-flex; align-items: center; justify-content: flex-end;
+      flex-wrap: wrap; gap: 2px 6px; min-width: 0;
+    }
+    #ytRateFoldSub > span, #ytRateFoldSub > strong { white-space: nowrap; }
+    #ytRateFoldSub > strong { color: #895812; padding-left: 6px; border-left: 1px solid #d9d9d9; line-height: 1.1; }
+    @media (max-width: 420px) {
+      #ytRateFold.base-custom #ytRateFoldHead { padding-inline: 8px; gap: 4px; white-space: nowrap; }
+      #ytRateFold.base-custom #ytRateFoldSub { font-size: 11.5px; column-gap: 4px; }
+      #ytRateFoldSub > strong { padding-left: 4px; }
+    }
+    @media (max-width: 350px) {
+      #ytRateFold.base-custom #ytRateFoldHead { font-size: 12px; padding-inline: 6px; gap: 3px; }
+      #ytRateFold.base-custom #ytRateFoldSub { font-size: 10.5px; }
+      #modeYouth #ytRateFold.base-custom .field > label:has(> #ytBaseSetBtn) { gap: 1px; font-size: 12px; }
+      #ytBaseCustom:not([hidden]) { font-size: 10px; padding-inline: 3px; margin-left: 0; }
+    }
 
     /* 三個步驟沿用同一字級斷點與底框，保留利率摘要和展開箭頭。 */
     #modeYouth .yt-cap, #ytRateFoldHead {
@@ -5076,7 +5102,7 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
         <div class="yt-fold-body">
           <div class="form-grid">
             <div class="field">
-              <label>基準利率<button type="button" class="yt-gear-btn" id="ytBaseSetBtn" title="設定預設基準利率" aria-label="設定預設基準利率"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button></label>
+              <label>基準利率<button type="button" class="yt-gear-btn" id="ytBaseSetBtn" title="設定預設基準利率" aria-label="設定預設基準利率"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><span id="ytBaseCustom" hidden>自訂</span></label>
               <div class="input-box">
                 <input type="text" id="ytBase" class="calc-field" value="" readonly inputmode="none" autocomplete="off">
                 <span class="unit">%</span>
@@ -8217,13 +8243,19 @@ const loanHaptics = (() => {
     token.used = true;
     if (performance.now() >= warningUntil) vibrate(ms);
   }
-  // 只在原生觸控點擊處理中接受，包括同步轉交給另一按鈕的點擊。
+  // 限原生觸控點擊，或經過捲動判定、仍在同一次 touchend 內的同步轉交。
   const current = () => click?.eventPhase ? contact : null;
   function capture(ms, token = current()) {
     return token && !token.used ? () => send(token, ms) : nothing;
   }
   return {
     mobile, capture,
+    headerTap(e, button, id) {
+      if (!e.isTrusted || e.type !== 'touchend' || !e.eventPhase || !button.contains(e.target)) return;
+      const previous = click;
+      click = contact?.id === id && !contact.cancelled ? e : null;
+      try { button.click(); } finally { click = previous; }
+    },
     // 儲存或重試的結果只回給觸發它的那次觸控。其他觸控、離開頁面或已回饋時略過。
     captureResult(ms = 20, token = current()) {
       if (!token || token.used) return nothing;
@@ -8276,7 +8308,7 @@ const loanHaptics = (() => {
 
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2027.01.02A";
+const APP_VERSION = "2027.01.02B";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -21050,8 +21082,9 @@ updateCalcButton();
     if (!opts || opts.restoreScroll !== false) restoreModeScroll(mode);
   }
 
-  let _scrollTick = 0;
+  let _scrollTick = 0, lastPageScroll = -Infinity;
   window.addEventListener('scroll', () => {
+    lastPageScroll = performance.now();
     if (_scrollTick) return;
     _scrollTick = setTimeout(() => { _scrollTick = 0; rememberModeScroll(); }, 120);
   }, { passive: true });
@@ -21192,6 +21225,79 @@ updateCalcButton();
     window.addEventListener('pagehide', cancelModeDrag);
   }
   bindModeDrag();
+
+  // 手機慣性捲動時瀏覽器可能只停止捲動、不送 click。只在短按放手時轉交一次，
+  // 不攔截 touchstart/touchmove，不改模式橫拖、鍵盤外按、鎖頭或一般點擊。
+  (function bindFlingTap() {
+    const header = document.querySelector('#appShell > .sticky-top');
+    if (!header || !window.PointerEvent || !(navigator.userAgentData?.mobile ||
+        /Android|iPhone|iPad|iPod|Windows Phone|Mobile/i.test(navigator.userAgent) ||
+        (/Mac/i.test(navigator.platform) && navigator.maxTouchPoints > 1))) return;
+    const opt = { capture: true, passive: true };
+    const targets = '.ver-switch .ver-btn[data-mode], #bdFlowBtn, #ytSpecBtn, #cbSpecBtn, #quickTableBtn, #clearBtn, #restoreBtn';
+    let swipe = null, gliding = false, tap = null, handled = null;
+    function cancel() { swipe = tap = null; gliding = false; }
+    function moved(g, p) { return Math.hypot(p.clientX - g.x, p.clientY - g.y) >= g.limit; }
+    function blocked() { return document.hidden || calcKeyboard.backdropEl || getTopAppModal(); }
+    window.addEventListener('pointerdown', e => {
+      if (!e.isTrusted) return;
+      handled = null;
+      const recent = gliding && performance.now() - lastPageScroll < 110;
+      cancel();
+      if (!recent || !e.isPrimary || e.pointerType !== 'touch' || e.button !== 0) return;
+      const button = e.target.closest?.(targets);
+      if (!button || !header.contains(button) || button.disabled || blocked()) return;
+      const edit = button === clearBtn || button === restoreBtn;
+      // 手機會把邊緣外的觸點吸附到按鈕；改動資料時，起點也必須確實落在按鈕內。
+      if (edit && !button.contains(document.elementFromPoint(e.clientX, e.clientY))) return;
+      tap = { button, edit, id:e.pointerId, x:e.clientX, y:e.clientY, at:e.timeStamp,
+        limit:edit ? 6 : 8, mode:document.body.dataset.mode };
+    }, opt);
+    window.addEventListener('touchstart', e => {
+      if (!e.isTrusted) return;
+      if (e.touches.length !== 1) { cancel(); return; }
+      const t = e.touches[0];
+      swipe = { y:t.clientY, top:currentScrollY(), id:t.identifier };
+      if (tap) tap.finger = t.identifier;
+    }, opt);
+    window.addEventListener('touchend', e => {
+      const t = e.changedTouches[0];
+      gliding = !!(e.isTrusted && !e.touches.length && swipe && t?.identifier === swipe.id &&
+        Math.abs(t.clientY - swipe.y) >= 12 && Math.abs(currentScrollY() - swipe.top) >= 8);
+      swipe = null;
+    }, opt);
+    document.addEventListener('scrollend', () => { gliding = false; }, opt);
+    window.addEventListener('pointermove', e => {
+      if (tap?.id === e.pointerId && moved(tap, e)) tap.moved = true;
+    }, opt);
+    window.addEventListener('pointerup', e => {
+      if (tap?.id === e.pointerId && e.isTrusted && !moved(tap, e)) tap.up = true;
+    }, opt);
+    // 來源捲動本身會 pointercancel，仍須保留其 touchend 以辨識慣性。
+    window.addEventListener('pointercancel', () => { tap = null; }, opt);
+    for (const type of ['touchcancel','blur','pagehide','contextmenu']) window.addEventListener(type, cancel, opt);
+    document.addEventListener('visibilitychange', cancel, opt);
+    header.addEventListener('touchend', e => {
+      const g = tap;
+      tap = null;
+      if (!g || !e.isTrusted || !e.cancelable || e.defaultPrevented || !g.button.contains(e.target)) return;
+      e.preventDefault();
+      const t = e.changedTouches[0];
+      if (!g.up || g.moved || e.touches.length || t?.identifier !== g.finger || moved(g,t) ||
+          e.timeStamp - g.at > (g.edit ? 260 : 320) || document.body.dataset.mode !== g.mode ||
+          g.button.disabled || blocked() || !g.button.contains(document.elementFromPoint(t.clientX,t.clientY))) return;
+      handled = g;
+      // 只有清空和恢復沿用原本 trusted click 的試算寫入標記。
+      if (g.edit) appStorage.markTrialAction();
+      loanHaptics.headerTap(e, g.button, g.id);
+    }, { passive: false });
+    window.addEventListener('click', e => {
+      if (!handled || !e.isTrusted || !e.detail || e.pointerType !== 'touch' ||
+          e.pointerId !== handled.id || !handled.button.contains(e.target)) return;
+      handled = null;
+      e.preventDefault(); e.stopImmediatePropagation();
+    }, true);
+  })();
 
   let saved = 'general';
   try {
@@ -21489,6 +21595,27 @@ window.addEventListener('resize', () => {
   }
   function originalYouthRate(base) { return Math.round((base + SPREAD) * 1000) / 1000; }
   function derivedSteps(base) { return SUBSIDY.map((s) => Math.round((base + SPREAD - s) * 1000) / 1000); }
+  // 只讀取目前生效的齒輪值。顯示提示不寫回設定，也不改動任何階梯。
+  function syncBaseHint() {
+    const field = Y('#ytBase');
+    const hasBase = raw(field) !== '';
+    const base = num(field);
+    let preset = BASE_OFFICIAL;
+    try { preset = baseDefaultOf(appStorage.getItem(BASE_DEFAULT_KEY)) ?? BASE_OFFICIAL; } catch (_) {}
+    const custom = hasBase && !own(ytIssues, '#ytBase') && base !== preset;
+    Y('#ytRateFold').classList.toggle('base-custom', custom);
+    Y('#ytBaseCustom').hidden = !custom;
+    const sub = Y('#ytRateFoldSub');
+    if (!custom) {
+      sub.textContent = hasBase ? '基準利率 ' + base + '%' : '基準利率';
+      return;
+    }
+    const saved = document.createElement('span'), trial = document.createElement('strong');
+    saved.textContent = '預設 ' + preset + '%';
+    trial.textContent = '目前 ' + base + '%';
+    sub.replaceChildren(saved, trial);
+  }
+  document.addEventListener('loan-shared-settings-changed', syncBaseHint);
   function syncSteps(force, preserveStored = false) {
     // 啟動、還原、清空回填都會經過這裡；同步記下目前基準值，
     // 才不會在第一次使用者操作時被誤判成「基準改變」。
@@ -21496,8 +21623,7 @@ window.addEventListener('resize', () => {
     const shown = syncStepScope();
     const hasBase = raw(Y('#ytBase')) !== '';
     const b0 = num(Y('#ytBase'));
-    const sub = Y('#ytRateFoldSub');
-    if (sub) sub.textContent = hasBase ? '基準利率 ' + b0 + '%' : '基準利率';
+    syncBaseHint();
     const fb = Y('#ytFBase'), fo = Y('#ytFOrig'), fn = Y('#ytFNote');
     const fm = Y('#ytFormula');
     if (hasBase) {
