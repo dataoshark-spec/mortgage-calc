@@ -7879,7 +7879,7 @@ function createThresholdUI() {
     const el = gate('程式載入失敗', '目前無法完成程式載入，請重新載入再試一次。');
     el.dataset.error = error?.code || 'READ_FAILED';
     const button = document.createElement('button'); button.type='button'; button.textContent='重新載入';
-    button.onclick = () => location.reload(); el.querySelector('.threshold-boot-actions').append(button);
+    button.onclick = () => { loanHaptics.tap(12); location.reload(); }; el.querySelector('.threshold-boot-actions').append(button);
   }
   gate('正在讀取已儲存設定', '請稍候…', true);
   try {
@@ -8131,6 +8131,7 @@ function createThresholdUI() {
     const link = root.document.createElement('a'); link.textContent = '開啟空白暫時試算';
     link.href = timeoutUrl || cleanUrl || root.location.href; link.target = '_self';
     link.style.cssText = 'display:block;padding:10px;text-align:center;background:#c99524;color:white;border-radius:10px;text-decoration:none';
+    link.addEventListener('click', () => loanHaptics.tap(12));
     gate.querySelector('.threshold-boot-actions').append(link);
   }
   function invalidate() {
@@ -8215,7 +8216,7 @@ const loanHaptics = (() => {
   }
   return {
     mobile, capture,
-    // 重試的結果只回給觸發它的那次觸控。其他觸控、離開頁面或已回饋時略過。
+    // 儲存或重試的結果只回給觸發它的那次觸控。其他觸控、離開頁面或已回饋時略過。
     captureResult() {
       const token = current();
       if (!token || token.used) return nothing;
@@ -8259,7 +8260,7 @@ const loanHaptics = (() => {
 
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2027.01.01B";
+const APP_VERSION = "2027.01.01C";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -8939,7 +8940,7 @@ function VERSION_LINE_TEXT() { return '貸款試算 · 更新日 ' + APP_VERSION
     if(root.loanStartupStorage?.isExpired())return;
     recoveryFailed=true;
     root.loanNotifications?.showPersistent('data-recovery','目前無法完成資料讀取或重設，尚未確認保存成功。請重新載入再試。',{
-      actionText:'重新載入',onAction:()=>root.location.reload()});
+      actionText:'重新載入',onAction:()=>{loanHaptics.tap(12);root.location.reload();}});
   }
   function restart(kind,generation) {
     if(restarting)return;
@@ -9928,13 +9929,14 @@ function showToast(msg, opts) {
     && /已(?:儲存|保存|設定|套用|更新默認值|清空|恢復|鎖定|解除鎖定|啟用|關閉)/.test(String(msg || '') + String(opts.html || ''));
   if (storageSuccess && appStorage.hasPending() && !opts.storageCommitted) {
     appStorage.flush().then(saved => {
-      if (saved && !appStorage.hasFailure() && request === loanToastRequest
+      if (!saved || appStorage.hasFailure()) { opts.onSaveResult?.(false); return; }
+      if (request === loanToastRequest
           && (opts.scope === 'global' || opts._mode === document.body.dataset.mode)) showToast(msg, { ...opts, storageCommitted: true });
-    }).catch(() => {});
+    }).catch(() => { opts.onSaveResult?.(false); });
     return;
   }
-  if (storageSuccess && appStorage.hasFailure()) return;
-  if (opts.onSaved && !appStorage.temporary) opts.onSaved();
+  if (storageSuccess && appStorage.hasFailure()) { opts.onSaveResult?.(false); return; }
+  opts.onSaveResult?.(!appStorage.temporary);
   const toast = $('#toast');
   bindToastHold(toast);
   const showing = toast.classList.contains('show');
@@ -13099,7 +13101,10 @@ function calcPress(key, fromAmountClear = false) {
       }
     }
     calcUpdateDisplay();
-    if (loanHaptics.mobile && (calcKeyboard.exprFull != null)) calcHaptic(key);
+    if (loanHaptics.mobile) {
+      if (calcKeyboard.exprFull != null) calcHaptic(key);
+      else loanHaptics.failedTap();
+    }
     return;
   }
   if (['+', '-', '*', '/'].includes(key)) {
@@ -17821,8 +17826,8 @@ $('#glHhOff') && $('#glHhOff').addEventListener('click', () => {
       return;
     }
     const householdOn = hhOn;
-    const acknowledge = loanHaptics.capture(20);
-    const committed = await thresholdDraft.commit(rows); if (!committed) return;
+    const acknowledge = loanHaptics.captureResult();
+    const committed = await thresholdDraft.commit(rows); if (!committed) { acknowledge(false); return; }
     appStorage.markTrialAction();
     hhRows = committed;
     hhRowIssues = [];
@@ -17831,7 +17836,7 @@ $('#glHhOff') && $('#glHhOff').addEventListener('click', () => {
     updateAmount();
     maybeRecalc();
     closeDlg();
-    showToast('', { onSaved: acknowledge, duration: 1800, html: toastLines(
+    showToast('', { onSaveResult: acknowledge, duration: 1800, html: toastLines(
       tOk('已套用') + ' ' + tOk(HH_LABELS.length + '組'),
       '貸款戶數門檻 設定',
       // 「目前」讓啟用與未啟用兩種狀態共用同一句型，不必因語氣切換接詞
@@ -18724,8 +18729,8 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
       return;
     }
     let n, regionOn;
-    const acknowledge = loanHaptics.capture(20);
-    const committed = await thresholdDraft.commit(rows); if (!committed) return;
+    const acknowledge = loanHaptics.captureResult();
+    const committed = await thresholdDraft.commit(rows); if (!committed) { acknowledge(false); return; }
     appStorage.markTrialAction();
     luxRows = committed;
     luxRowIssues = [];
@@ -18739,7 +18744,7 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
     closeDlg();
     regionOn = luxOn && n >= 1;
     // 一組都沒填時設定確實存了，但沒有門檻可比對，故第三行顯示未啟用
-    showToast('', { onSaved: acknowledge, html: toastLines(
+    showToast('', { onSaveResult: acknowledge, html: toastLines(
       n === 0 ? tNo('無任何填入') + ' 已套用' : tOk('已套用') + ' ' + tOk(n + '個'),
       '高價住宅門檻 設定',
       // 前兩行講剛存的資料，這行講開關狀態
@@ -23287,12 +23292,12 @@ window.addEventListener('resize', () => {
         showAppAlert('持買比率請輸入 1 ～ 100 之間的整數');
         return;
       }
-      const acknowledge = loanHaptics.capture(20);
+      const acknowledge = loanHaptics.captureResult();
       setCalcFieldStoredValue(Y('#ytShare'), v);clearYouthIssue('#ytShare');
       syncShareTag();
       clampInputs(); persist(); markStale();
       closeDlg();
-      showToast('', { onSaved: acknowledge, html: toastLines(tOk('已套用') + ' 持買比率', tOk(v + '%')) });
+      showToast('', { onSaveResult: acknowledge, html: toastLines(tOk('已套用') + ' 持買比率', tOk(v + '%')) });
     });
     /* 與其他設定視窗相同：Enter 直接儲存並套用，不讓下層頁面捲動 */
     dlg.addEventListener('keydown', (e) => {
@@ -23435,8 +23440,8 @@ window.addEventListener('resize', () => {
         showAppAlert(bad.msg, () => { if (bad.el && typeof bad.el.focus === 'function') bad.el.focus({ preventScroll: true }); });
         return;
       }
-      const acknowledge = loanHaptics.capture(20);
-      const committed = await thresholdDraft.commit(rows); if (!committed) return;
+      const acknowledge = loanHaptics.captureResult();
+      const committed = await thresholdDraft.commit(rows); if (!committed) { acknowledge(false); return; }
     appStorage.markTrialAction();
     yrRows = committed;
     yrRowsInvalid = false;
@@ -23445,7 +23450,7 @@ window.addEventListener('resize', () => {
       syncChoices(); persist(); markStale();
       closeDlg();
       // 儲存不改動開關狀態，避免使用者搞不清楚何時會自己開啟
-      showToast('', { onSaved: acknowledge, html: toastLines(
+      showToast('', { onSaveResult: acknowledge, html: toastLines(
         n === 0 ? tNo('無任何填入') + ' 已套用' : tOk('已套用') + ' ' + tOk(n + '個'),
         '購屋縣市門檻 設定',
         '目前審查 ' + (yrActive() ? tOk('啟用中') : tNo('未啟用'))
@@ -23581,13 +23586,13 @@ window.addEventListener('resize', () => {
         showAppAlert('預設基準利率' + RATE_RANGE_MESSAGE.replace('請輸入', '請輸入 '));
         return;
       }
-      const acknowledge = loanHaptics.capture(20);
+      const acknowledge = loanHaptics.captureResult();
       appStorage.markTrialAction();
       applyBase(v);
-      try { appStorage.confirmShared(BASE_DEFAULT_KEY); if (!(await appStorage.flush()) && !appStorage.temporary) return; } catch (_) { return; }
+      try { appStorage.confirmShared(BASE_DEFAULT_KEY); if (!(await appStorage.flush()) && !appStorage.temporary) { acknowledge(false); return; } } catch (_) { acknowledge(false); return; }
       closeDlg();
-      if (appStorage.temporary) showToast('已套用，本次使用；目前無法保存', { kind: 'warning', storageCommitted: true });
-      else { acknowledge(); showToast('', { html: toastLines('已設定基準利率', '預設值為 ' + tOk(v + '%')) }); }
+      if (appStorage.temporary) { acknowledge(false); showToast('已套用，本次使用；目前無法保存', { kind: 'warning', storageCommitted: true }); }
+      else { acknowledge(true); showToast('', { html: toastLines('已設定基準利率', '預設值為 ' + tOk(v + '%')) }); }
     });
     /* 與高價住宅設定視窗相同：Enter 直接儲存並套用，不讓下層頁面捲動 */
     dlg.addEventListener('keydown', (e) => {
@@ -24329,21 +24334,21 @@ function getBadgeDefault(mode, key, fallback) {
     }
     let latest;
     // 儲存前讀最新同模式偏好再合併，避免另一分頁剛存的其他欄位被舊整包蓋回。
-    try { latest = readMode(selected.mode); } catch (_) { return; }
+    try { latest = readMode(selected.mode); } catch (_) { loanHaptics.failedTap(); return; }
     latest[selected.key] = normalized;
-    const acknowledge = loanHaptics.capture(20);
+    const acknowledge = loanHaptics.captureResult();
     let saved = false;
     saveButton.disabled = true;
     try { appStorage.setItem(storageKey(selected.mode), JSON.stringify(latest)); appStorage.confirmShared(storageKey(selected.mode)); saved = await appStorage.flush(); }
-    catch (_) { return; }
+    catch (_) { acknowledge(false); return; }
     finally { saveButton.disabled = false; }
-    if (!saved && !appStorage.temporary) return;
+    if (!saved && !appStorage.temporary) { acknowledge(false); return; }
     // A successful transaction may merge a different field saved by another page.
     values[selected.mode] = readMode(selected.mode);
     refreshBadges();
     closeDlg();
-    if (appStorage.temporary) showToast('已套用，本次使用；目前無法保存', { kind: 'warning', storageCommitted: true });
-    else if (saved) { acknowledge(); showToast('已更新默認值'); }
+    if (appStorage.temporary) { acknowledge(false); showToast('已套用，本次使用；目前無法保存', { kind: 'warning', storageCommitted: true }); }
+    else if (saved) { acknowledge(true); showToast('已更新默認值'); }
   });
   dlg.addEventListener('keydown', e => {
     if (e.key !== 'Enter' || dlg.hidden || document.querySelector('[data-calc-backdrop]') || e.target.tagName === 'BUTTON') return;
@@ -24868,7 +24873,9 @@ function quickTablePayment(rateIndex, years, rounding) {
     document.getElementById('quickTableClose').focus({ preventScroll:true });
   });
   document.getElementById('quickTableClose').addEventListener('click', closeSheet);
-  roundButton.addEventListener('click', () => { prefs.rounding = prefs.rounding === 'round' ? 'ceil' : 'round'; persist('rounding'); render(); loanHaptics.tap(8); status.textContent = roundButton.getAttribute('aria-label').split('，')[0]; });
+  roundButton.addEventListener('click', () => { prefs.rounding = prefs.rounding === 'round' ? 'ceil' : 'round'; persist('rounding'); render();
+    if (storageAvailable) loanHaptics.tap(8); else loanHaptics.failedTap();
+    status.textContent = roundButton.getAttribute('aria-label').split('，')[0]; });
   cards.addEventListener('click', e => {
     const tap = releasedCellTap;
     firstCellTap = releasedCellTap = null;
@@ -25362,7 +25369,7 @@ function quickTablePayment(rateIndex, years, rounding) {
       marks.forEach(set => [...set].forEach(id => { if (Number(id.split(':')[1]) === oldYear) set.delete(id); }));
       axes.forEach(axis => { if (axis.year === oldYear) axis.year = null; });
       prefs.years[editing.col] = year; persist('years'); render();
-      if (storageAvailable) loanHaptics.yearSubmit(e, false);
+      loanHaptics.yearSubmit(e, !storageAvailable);
     }
     const button = closeEditor();
     if (year !== oldYear) flashYearApplied(button);
