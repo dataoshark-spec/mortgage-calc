@@ -3560,8 +3560,16 @@ if ("serviceWorker" in navigator) {
       font-size: 14px; font-weight: 600; color: var(--teal-dark); text-align: left;
     }
     .yt-fold-head .yt-fold-sub { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--muted); }
-    .yt-fold-head .yt-arrow { transition: transform .18s ease; color: var(--muted); font-size: 11px; }
-    .yt-fold.open .yt-fold-head .yt-arrow { transform: rotate(180deg); }
+    .yt-fold-head .yt-arrow {
+      display: grid; place-items: center; flex-shrink: 0; width: 12px; height: 14px;
+      margin-left: 2px; line-height: 0; color: var(--muted);
+      transform: translateY(-1px) rotate(0deg); transition: transform .18s ease;
+    }
+    .yt-fold-head .yt-arrow svg { display: block; }
+    .yt-fold.open .yt-fold-head .yt-arrow { transform: translateY(0) rotate(180deg); }
+    @media (prefers-reduced-motion: reduce) {
+      .yt-fold-head .yt-arrow { transition: none; }
+    }
     .yt-fold-body { display: none; padding: 18px 16px 20px; }
     .yt-fold.open .yt-fold-body { display: block; }
 
@@ -3959,13 +3967,18 @@ if ("serviceWorker" in navigator) {
     }
     #ytRateFoldSub > span, #ytRateFoldSub > strong { white-space: nowrap; }
     #ytRateFoldSub > strong { color: #895812; padding-left: 6px; border-left: 1px solid #d9d9d9; line-height: 1.1; }
-    @media (max-width: 420px) {
-      #ytRateFold.base-custom #ytRateFoldHead { padding-inline: 8px; gap: 4px; white-space: nowrap; }
+    /* 手機主卡已有 1px 外框，標題列左右各扣 1px，讓箭頭在兩種狀態保持同一落點。 */
+    @media (max-width: 600px) {
+      #ytRateFold #ytRateFoldHead { padding-inline: 7px; gap: 4px; white-space: nowrap; }
+      #ytRateFoldHead .yt-arrow { margin-left: 6px; }
       #ytRateFold.base-custom #ytRateFoldSub { font-size: 11.5px; column-gap: 4px; }
       #ytRateFoldSub > strong { padding-left: 4px; }
     }
+    @media (max-width: 356px) {
+      #ytRateFoldHead .yt-arrow { width: 10px; margin-left: 3px; }
+    }
     @media (max-width: 350px) {
-      #ytRateFold.base-custom #ytRateFoldHead { font-size: 12px; padding-inline: 6px; gap: 3px; }
+      #ytRateFold.base-custom #ytRateFoldHead { font-size: 12px; padding-inline: 4px; gap: 3px; }
       #ytRateFold.base-custom #ytRateFoldSub { font-size: 10.5px; }
       #modeYouth #ytRateFold.base-custom .field > label:has(> #ytBaseSetBtn) { gap: 1px; font-size: 12px; }
       #ytBaseCustom:not([hidden]) { font-size: 10px; padding-inline: 3px; margin-left: 0; }
@@ -4106,7 +4119,6 @@ if ("serviceWorker" in navigator) {
     }
     #modeYouth .yt-gen-rate > label .yt-gen-rate-scope { position: relative; top: -.2em; }
     .is-app-scaled #modeYouth .yt-gen-rate > label .yt-gen-rate-scope { top: -.25em; }
-    #ytRateFoldHead .yt-arrow { transform-origin: 50% calc(50% + 1px); }
     :is(#ytSpecSheet, #cbSpecSheet) .yt-qa-n { position: relative; top: -1px; }
 
     /* 只分配既有的上下內距，保留膠囊尺寸及按壓範圍。 */
@@ -4115,7 +4127,7 @@ if ("serviceWorker" in navigator) {
     }
     @media (hover: hover) and (pointer: fine) {
       .is-app-scaled .mode-panel .badge-lock svg { position: relative; top: -.5px; }
-      .is-app-scaled #ytRateFoldSub { position: relative; top: .7px; }
+      .is-app-scaled #ytRateFoldSub, .is-app-scaled #ytRateFoldHead .yt-arrow { position: relative; top: .7px; }
     }
     @media (hover: hover) and (pointer: fine) and (resolution: 1dppx) {
       .is-app-scaled .mode-panel .gl-region-off { padding-block: 1.45px 2.55px; }
@@ -5097,7 +5109,7 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
         <button type="button" class="yt-fold-head" id="ytRateFoldHead" aria-expanded="false">
           <span class="yt-cap-no">③</span>青安利率設定
           <span class="yt-fold-sub" id="ytRateFoldSub">基準 1.72%</span>
-          <span class="yt-arrow">▼</span>
+          <span class="yt-arrow" aria-hidden="true"><svg viewBox="0 0 12 14" width="100%" height="14" aria-hidden="true"><path d="M1 3.65 L11 3.65 L6 11.5 Z" fill="currentColor" stroke="currentColor" stroke-width=".55" stroke-linejoin="round"/></svg></span>
         </button>
         <div class="yt-fold-body">
           <div class="form-grid">
@@ -8308,7 +8320,7 @@ const loanHaptics = (() => {
 
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2027.01.02B";
+const APP_VERSION = "2027.01.02C";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -20163,7 +20175,7 @@ updateCalcButton();
     const res = bdFlowSnapshot?.res;
     if (!res) return;
     const total = B('#bdResTotal'), item = B('#bdResTotalItem');
-    total.textContent = bdTotalAmountUnit === 'wan' ? fmtWan(res.loan) + ' 萬元' : yuan(res.loan);
+    total.textContent = bdTotalAmountUnit === 'wan' ? bdSummaryWan(res.loan) + ' 萬元' : yuan(res.loan);
     item.setAttribute('aria-label', '貸款總額，' + total.textContent + '，點擊切換元或萬元顯示');
     B('#bdResTerm').innerHTML = `${res.term} 年<span class="term-grace-note">` +
       (res.grace === 0 ? '（無寬限期）' : `（寬限期 ${res.grace} 年）`) + '</span>';
@@ -20206,13 +20218,16 @@ updateCalcButton();
       item.title = bdSummaryDecimals ? '點一下隱藏萬單位小數' : '點一下顯示萬單位小數';
     });
   }
+  function bdSummaryWan(amount) {
+    // 上下卡片共用萬單位的顯示偏好，原始整元金額不變。
+    const text = fmtWan(amount);
+    return bdSummaryDecimals ? text : text.split('.')[0];
+  }
   function renderBdSummaryAmounts() {
     const res = bdFlowSnapshot?.res;
     if (!res) return;
     [['#bdResPrice', res.price], ['#bdResLoan', res.loan], ['#bdResDown', res.needDown]].forEach(([id, amount]) => {
-      // 只裁掉顯示字串的小數；原始整元結果留在同次計算快照。
-      const text = fmtWan(amount);
-      B(id).textContent = (bdSummaryDecimals ? text : text.split('.')[0]) + ' 萬';
+      B(id).textContent = bdSummaryWan(amount) + ' 萬';
     });
   }
   function toggleBdSummaryDecimals() {
@@ -20220,6 +20235,7 @@ updateCalcButton();
     bdSummaryDecimals = !bdSummaryDecimals;
     try { appStorage.setItem(BD_SUMMARY_DECIMALS_KEY, bdSummaryDecimals ? 'on' : 'off'); } catch (_) {}
     renderBdSummaryAmounts();
+    if (bdTotalAmountUnit === 'wan') renderBdLoanSummary();
     syncBdSummaryToggle();
     loanHaptics.tap(8);
   }
