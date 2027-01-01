@@ -8046,7 +8046,7 @@ function createThresholdUI() {
       wrap.append(badge);entry.badge=badge;
     });
     const binding={
-      async open() {
+      async open(acknowledge) {
         if(busy||opening||active)return null;
         opening=true;
         const epoch=++openEpoch,mode=document.body.dataset.mode;
@@ -8058,7 +8058,12 @@ function createThresholdUI() {
           baseline=loaded;if(!baseline)throw new Error('Missing settings');
           hooks.validate(group,rowsOf(group,baseline));changes={};invalid.clear();active=true;errorBox.hidden=true;refresh();
           return rowsOf(group,baseline);
-        } catch(error) {hooks.alert('無法讀取已保存的門檻設定，請重新載入後再試。');return null;}
+        } catch(error) {
+          hooks.alert('無法讀取已保存的門檻設定，請重新載入後再試。', () => {
+            if (epoch === openEpoch) acknowledge?.(false);
+          });
+          return null;
+        }
         finally{opening=false;document.removeEventListener('keydown',cancelPending,true);}
       },
       reset() {
@@ -8198,6 +8203,9 @@ const loanHaptics = (() => {
       click = contact && e.detail > 0 && (e.pointerType === 'touch' ||
         (!e.pointerType && e.sourceCapabilities?.firesTouchEvents)) ? e : null;
     }, opt);
+    window.addEventListener('pointercancel', e => {
+      if (e.isTrusted && contact?.id === e.pointerId) contact.cancelled = true;
+    }, opt);
     window.addEventListener('keydown', clear, opt);
     window.addEventListener('pagehide', clear, opt);
     window.addEventListener('blur', clear, { passive:true });
@@ -8217,12 +8225,11 @@ const loanHaptics = (() => {
   return {
     mobile, capture,
     // 儲存或重試的結果只回給觸發它的那次觸控。其他觸控、離開頁面或已回饋時略過。
-    captureResult() {
-      const token = current();
+    captureResult(ms = 20, token = current()) {
       if (!token || token.used) return nothing;
       return ok => {
         if (token !== contact || token.used) return;
-        if (ok) send(token, 20);
+        if (ok) send(token, ms);
         else this.alert(false);
       };
     },
@@ -8239,7 +8246,16 @@ const loanHaptics = (() => {
       contact.used = true;
       if (performance.now() >= warningUntil) vibrate(ms);
     },
-    captureGesture: ms => capture(ms, contact),
+    // 設定讀取與開窗共用原手勢。過期的結果仍照常顯示訊息，不借用下一次觸控。
+    captureOpen(longPress = false) {
+      const token = longPress ? contact : current();
+      if (!token || token.used) return nothing;
+      const mode = document.body.dataset.mode;
+      const result = this.captureResult(12, token);
+      return (ok = true) => {
+        if (!token.cancelled && mode === document.body.dataset.mode) result(ok);
+      };
+    },
     tap: ms => send(current(), ms),
     gesture: ms => send(contact, ms),
     // 表單送出時 click 已結束，核對這一次觸控的實際套用按鈕。
@@ -8260,7 +8276,7 @@ const loanHaptics = (() => {
 
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2027.01.01C";
+const APP_VERSION = "2027.01.02A";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -9882,6 +9898,7 @@ function syncBadgeLock() {
 /* 徽章的 click 處理器一律先問這個；鎖住就只提示、不動作 */
 function badgeLockBlocked() {
   if (!isBadgeLocked()) return false;
+  loanHaptics.tap(8);
   showToast('', { hint: true, hintHtml: hintLines('審查開關已鎖定', '請點左上角 ' + tEm('鎖頭') + ' 解除') });
   return true;
 }
@@ -10431,7 +10448,8 @@ function showAppAlert(message, onClose, opts) {
   loanNotifications.updatePosition();
   if (opts.variant === 'apr-info') textEl.scrollTop = 0;
   if (loanHaptics.mobile) {
-    if (opts.variant !== 'temporary-startup') loanHaptics.alert(opts.kind === 'info');
+    if (opts.onReadFailure) opts.onReadFailure();
+    else if (opts.variant !== 'temporary-startup') loanHaptics.alert(opts.kind === 'info');
   } else
   try { if (navigator.vibrate) navigator.vibrate([30, 50, 30]); } catch {}
   $('#appAlertBtn')?.focus({ preventScroll: true });
@@ -10976,7 +10994,7 @@ await thresholdSettings.init({
   bootstrap: action => appStorage.bootstrapThreshold(action),
   onUnavailable(){appStorage.close();appStorage=window.loanDataRecovery.createMemoryStorage();},
   defaultsRows:{hh:HH_DEFAULT_ROWS,lux:LUX_DEFAULT_ROWS,yr:YR_DEFAULT_ROWS},
-  alert: message => showAppAlert(message),
+  alert: (message, onReadFailure) => showAppAlert(message, null, { onReadFailure }),
   parseLegacy(group, parsed) {
     if(group!=='yr') {
       const data=normalizeStoredCapRows(parsed,{kind:group,present:true});
@@ -13919,6 +13937,7 @@ function openCalcKeyboard(inputEl, options) {
   options = options || {};
   if (!options.preserveCommitHint) hideContextToast();
   if (inputEl?.id === 'grace' && isTermMissing()) {
+    options.onMissingTerm?.();
     promptTermBeforeGrace();
     return;
   }
@@ -14082,8 +14101,10 @@ function onCalcTapPointerUp(e) {
   // 觸控放開才開啟鍵盤。卡片上移後，瀏覽器可能把同一次 click 送到原座標的新按鈕。
   // 只攔這次指標的尾端事件，下一個 pointerdown 立即解除，不用計時鎖。
   calcOutsidePress = { openedField: true };
-  if (calcKeyboard.backdropEl) switchCalcTappedField(args.el, args.options);
-  else openCalcKeyboard(args.el, args.options || {});
+  const options = args.el?.id === 'grace' && e.isTrusted && e.isPrimary && e.pointerType === 'touch'
+    ? { ...args.options, onMissingTerm: () => loanHaptics.gesture(8) } : args.options;
+  if (calcKeyboard.backdropEl) switchCalcTappedField(args.el, options);
+  else openCalcKeyboard(args.el, options || {});
 }
 
 function onCalcTapPointerCancel(e) {
@@ -16260,7 +16281,8 @@ async function downloadPreparedExportImages(state, index) {
       refreshPreparedDownloadLabels(state);
       if (job.sent < job.total) await new Promise(resolve => setTimeout(resolve, 200));
     }
-  } catch {
+  } catch (error) {
+    if (!job.sent && error?.name !== 'AbortError') loanHaptics.failedTap();
     setExportFilesStatus(state, job.sent
       ? '已送出 ' + job.sent + '／' + job.total + ' 張下載請求，其餘未能送出，請重試。'
       : '未能送出下載請求，請再試一次。');
@@ -16292,15 +16314,18 @@ async function sharePreparedExportImages(state, index) {
   if (isDesktopInstalledShareDisabled()) return;
   if (state.busy || state.closed) return;
   const files = index === undefined ? state.images.map(x => x.file) : [state.images[index].file];
-  if (!canShareExportImages(files)) { setExportFilesStatus(state, '此裝置無法分享這組圖片，請改用下載。'); return; }
+  if (!canShareExportImages(files)) { loanHaptics.failedTap(); setExportFilesStatus(state, '此裝置無法分享這組圖片，請改用下載。'); return; }
   state.busy = true; setPreparedExportButtonsBusy(state, true);
+  let started = false;
   try {
     // Called directly from the ready button, while this click is still active.
     const sharing = navigator.share({ files, title: state.context.title, text: state.context.text });
+    started = true;
     loanHaptics.tap(12);
     await sharing;
     setExportFilesStatus(state, '已交由系統分享。圖片仍可再次分享或下載。');
   } catch (error) {
+    if (!started && error?.name !== 'AbortError') loanHaptics.failedTap();
     setExportFilesStatus(state, error?.name === 'AbortError' ? '分享未完成或已取消。圖片仍可再次分享或下載。' : '分享未完成，請重試或改用下載。');
   } finally { state.busy = false; setPreparedExportButtonsBusy(state, false); }
 }
@@ -17535,6 +17560,7 @@ function tryAddRateSegment() {
   const total = getTotalMonths();
   const nextCount = rateSegments.length + 1;
   if (total < nextCount) {
+    loanHaptics.failedTap();
     showToast('', { hint: true, hintHtml: FIELD_HINT_HTML.rateSegmentTermShort });
     return;
   }
@@ -17776,7 +17802,7 @@ $('#glHhOff') && $('#glHhOff').addEventListener('click', () => {
     return null;
   }
   async function openDlg(acknowledge) {
-    const fresh = await thresholdDraft.open(); if (!fresh) return;
+    const fresh = await thresholdDraft.open(acknowledge); if (!fresh) return;
     fill(fresh);
     editedFields = []; resetRows = false; openedIssues = hhRowIssues;
     for (let i = 0; i < 4; i++) for (const [field, el] of Object.entries({ ratio: rEl(i), grace: gEl(i) })) {
@@ -17805,7 +17831,7 @@ $('#glHhOff') && $('#glHhOff').addEventListener('click', () => {
     lastFocus = null;
   }
 
-  $('#glHhSetBtn') && $('#glHhSetBtn').addEventListener('click', (e) => { e.preventDefault(); openDlg(loanHaptics.capture(12)); });
+  $('#glHhSetBtn') && $('#glHhSetBtn').addEventListener('click', (e) => { e.preventDefault(); openDlg(loanHaptics.captureOpen()); });
   $('#glHhSetCancel') && $('#glHhSetCancel').addEventListener('click', closeDlg);
   $('#glHhSetReset') && $('#glHhSetReset').addEventListener('click', () => {
     const beforeReset = settingDraftState(dlg);
@@ -17949,6 +17975,7 @@ $('#gracePills').addEventListener('click', e => {
   if (!e.target.classList.contains('qp')) return;
   if (e.target.disabled || e.target.classList.contains('qp-off')) return;
   if (isTermMissing() && e.target.dataset.val !== '0') {
+    loanHaptics.tap(8);
     promptTermBeforeGrace();
     return;
   }
@@ -18677,7 +18704,7 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
   }
 
   async function openDlg(acknowledge) {
-    const fresh = await thresholdDraft.open(); if (!fresh) return;
+    const fresh = await thresholdDraft.open(acknowledge); if (!fresh) return;
     fill(fresh);
     editedFields = []; resetRows = false; openedIssues = luxRowIssues;
     for (let i = 0; i < 3; i++) for (const [field, el] of Object.entries({ name: nameEl(i), amount: amtEl(i), ratio: ratioEl(i), grace: graceEl(i) })) {
@@ -18708,7 +18735,7 @@ function bindInfoSheetSwipe(sheet, onSwipe, skip = 'input, textarea, #amountDial
     lastFocus = null;
   }
 
-  $('#glRegionSetBtn') && $('#glRegionSetBtn').addEventListener('click', (e) => { e.preventDefault(); openDlg(loanHaptics.capture(12)); });
+  $('#glRegionSetBtn') && $('#glRegionSetBtn').addEventListener('click', (e) => { e.preventDefault(); openDlg(loanHaptics.captureOpen()); });
   $('#glRegionSetCancel') && $('#glRegionSetCancel').addEventListener('click', closeDlg);
   $('#glRegionSetReset') && $('#glRegionSetReset').addEventListener('click', () => {
     const beforeReset = settingDraftState(dlg);
@@ -20795,6 +20822,7 @@ updateCalcButton();
       }
       const total = Math.trunc(num(B('#bdTerm'))) * 12;
       if (bdSegs.length >= total) {
+        loanHaptics.failedTap();
         showToast('', { hint: true, hintHtml: hintLines('期數不足', '無法再切分') });
         return;
       }
@@ -22927,6 +22955,7 @@ window.addEventListener('resize', () => {
     }
     const total = genTermMonths(), count = genSegments.length + 1;
     if (total < count) {
+      loanHaptics.failedTap();
       showToast('', { hint: true, hintHtml: FIELD_HINT_HTML.rateSegmentTermShort }); return;
     }
     const rates = genSegments.map(seg => seg.rate);
@@ -23401,7 +23430,7 @@ window.addEventListener('resize', () => {
     }
 
     async function openDlg(acknowledge) {
-    const fresh = await thresholdDraft.open(); if (!fresh) return;
+    const fresh = await thresholdDraft.open(acknowledge); if (!fresh) return;
     fill(fresh);
       lastFocus = document.activeElement;
       const openSeq = ++dlgSeq;
@@ -23425,7 +23454,7 @@ window.addEventListener('resize', () => {
       lastFocus = null;
     }
 
-    Y('#ytRegionSetBtn')?.addEventListener('click', (e) => { e.preventDefault(); openDlg(loanHaptics.capture(12)); });
+    Y('#ytRegionSetBtn')?.addEventListener('click', (e) => { e.preventDefault(); openDlg(loanHaptics.captureOpen()); });
     Y('#ytRegionSetCancel')?.addEventListener('click', closeDlg);
     Y('#ytRegionSetReset')?.addEventListener('click', () => {
       const beforeReset = settingDraftState(dlg);
@@ -23541,7 +23570,7 @@ window.addEventListener('resize', () => {
     let dlgSeq = 0;
 
     async function openDlg(acknowledge) {
-      try { await appStorage.rebaseShared(BASE_DEFAULT_KEY); } catch (_) { return; }
+      try { await appStorage.rebaseShared(BASE_DEFAULT_KEY); } catch (_) { acknowledge?.(false); return; }
       setCalcFieldStoredValue(fld, loadBaseDefault());
       lastFocus = document.activeElement;
       const openSeq = ++dlgSeq;
@@ -23578,7 +23607,7 @@ window.addEventListener('resize', () => {
         }
       });
     });
-    Y('#ytBaseSetBtn')?.addEventListener('click', (e) => { e.preventDefault(); openDlg(loanHaptics.capture(12)); });
+    Y('#ytBaseSetBtn')?.addEventListener('click', (e) => { e.preventDefault(); openDlg(loanHaptics.captureOpen()); });
     Y('#ytBaseSetCancel')?.addEventListener('click', closeDlg);
     Y('#ytBaseSetSave')?.addEventListener('click', async () => {
       const v = num(fld);
@@ -24283,7 +24312,7 @@ function getBadgeDefault(mode, key, fallback) {
     if (!dlg.hidden && dlg.dataset.modalClosing !== '1' && selected === spec) return;
     if (calcKeyboard.inputEl) closeCalcKeyboard(true);
     selected = spec;
-    try { await appStorage.rebaseShared(storageKey(spec.mode)); values[spec.mode] = readMode(spec.mode); refreshBadges(); } catch (_) { return; }
+    try { await appStorage.rebaseShared(storageKey(spec.mode)); values[spec.mode] = readMode(spec.mode); refreshBadges(); } catch (_) { acknowledge?.(false); return; }
     fld.dataset.defaultKind = spec.key;
     fld.dataset.defaultStrict = String(spec.decimals === 0);
     fld.dataset.defaultUnit = spec.unit;
@@ -24488,12 +24517,12 @@ function getBadgeDefault(mode, key, fallback) {
         if (press !== state) return;
         press = null;
         suppressPointerClick = true;
-        openDlg(spec, e.isTrusted && e.pointerType === 'touch' ? loanHaptics.captureGesture(12) : null);
+        openDlg(spec, e.isTrusted && e.pointerType === 'touch' ? loanHaptics.captureOpen(true) : null);
       }, 550);
     }, { passive: true });
     button.addEventListener('contextmenu', e => {
       e.preventDefault(); e.stopPropagation();
-      cancelPress(); suppressPointerClick = true; openDlg(spec, e.isTrusted && (e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents) ? loanHaptics.captureGesture(12) : null);
+      cancelPress(); suppressPointerClick = true; openDlg(spec, e.isTrusted && (e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents) ? loanHaptics.captureOpen(true) : null);
     });
     button.addEventListener('keydown', e => {
       if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return;
@@ -25038,8 +25067,8 @@ function quickTablePayment(rateIndex, years, rounding) {
       const invalid=text && (value===null || parseWan(value)===null);
       loanInput.value=!text?'':invalid?calcKeyboard.prevValid:value;
       updateAmount();
+      if (invalid || loanInput.getAttribute('aria-invalid') === 'true') loanHaptics.rejectedDone();
       if (invalid) {
-        loanHaptics.rejectedDone();
         id('amountError').textContent='算式或金額無效，已還原原值。';
       }
     },
