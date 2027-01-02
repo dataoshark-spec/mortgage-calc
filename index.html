@@ -4106,6 +4106,42 @@ if ("serviceWorker" in navigator) {
       .is-app-scaled #appShell .is-off .yt-gear-btn svg { position: relative; top: .6px; }
     }
 
+    /* 三模式說明鈕：只有圖案隨字面校正。保留 SVG 原佔的命中範圍與按壓動畫。 */
+    @media screen {
+      .mode-panel .apr-info-btn { position: relative; }
+      .mode-panel .apr-info-btn::before { content: ""; position: absolute; inset: 2px; }
+      .mode-panel .apr-info-btn svg { pointer-events: none; }
+      .mode-panel .label-with-info .apr-info-btn svg {
+        position: relative; top: -.032px; translate: 0 .35px;
+      }
+      @media (hover: none) and (pointer: coarse) {
+        /* 與換算年利率標題共用字型基線，避免不同中文字型的上下留白差異。 */
+        .mode-panel .apr-label-wrap .apr-info-btn {
+          --info-baseline: .395em;
+          display: inline-block; font: inherit; font-size: .95rem; font-weight: 500; line-height: 1.2; text-align: center;
+        }
+        .mode-panel .apr-label-wrap .apr-info-btn svg {
+          display: inline-block; margin-block: -9px; vertical-align: var(--info-baseline); translate: 0 .125px;
+        }
+      }
+      @media (hover: hover) and (pointer: fine) {
+        .is-app-scaled #appShell .label-with-info .apr-info-btn svg { top: -.5px; translate: 0 -.3px; }
+        @media (min-width: 894px) {
+          .is-app-scaled #appShell .apr-label-wrap .apr-info-btn svg { position: relative; top: -.125px; }
+        }
+        /* 這個桌機比例原本的 SVG 可點範圍就往上 .6px。 */
+        @media (min-width: 894px) and (resolution: 1dppx) {
+          .is-app-scaled .label-with-info .apr-info-btn::before { transform: translateY(-.6px); }
+        }
+        @media (min-width: 894px) and (min-resolution: 1.01dppx) {
+          .is-app-scaled #appShell .label-with-info .apr-info-btn svg { translate: 0 .425px; }
+        }
+        @media (min-width: 894px) and (resolution: 1.5dppx) {
+          .is-app-scaled #appShell .apr-label-wrap .apr-info-btn svg { translate: 0 .25px; }
+        }
+      }
+    }
+
     /* 基準利率只讓齒輪跟隨標題字型的基線，保留按鈕原有的大小與位置。
        16px 圖示的中央對準半個大寫字高，再補償按鈕原有的上移。 */
     @media (hover: none) and (pointer: coarse) {
@@ -8465,7 +8501,7 @@ const loanHaptics = (() => {
 
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2027.01.02G";
+const APP_VERSION = "2027.01.02H";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
