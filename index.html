@@ -4243,6 +4243,95 @@ if ("serviceWorker" in navigator) {
       .is-app-scaled .mode-panel label > .yt-opt-tag { padding-block: 1.22px .78px; }
     }
 
+    /* 同排審查狀態：鎖頭、底色及文字分開校正。以 ::after 反向補償，保留原本的點擊範圍。 */
+    @media screen and (forced-colors: none) {
+      :is(#glRegionSec, #glHhSec, #ytRegionSec) > .label-cap > .badge-lock svg {
+        translate: 0 var(--lock-y, 0px);
+      }
+      :is(#glRegionSec, #glHhSec, #ytRegionSec) > .label-cap > .gl-region-off {
+        isolation: isolate;
+        background: transparent;
+        translate: 0 var(--status-text-y, 0px);
+      }
+      .label-cap > .gl-region-off::after {
+        translate: 0 calc(-1 * var(--status-text-y, 0px));
+      }
+      .label-cap > .gl-region-off::before {
+        content: ""; position: absolute; inset: 0;
+        z-index: -1; pointer-events: none; border-radius: inherit;
+        background: var(--input-bg); transition: background .15s ease;
+        translate: 0 calc(var(--status-bg-y, 0px) - var(--status-text-y, 0px));
+      }
+      .label-cap > .gl-region-off:active::before { background: #E4E4E4; }
+      @media (hover: hover) and (pointer: fine) {
+        .label-cap > .gl-region-off:hover::before { background: #E9E9E9; }
+      }
+      /* 觸控版標題啟用和停用時字級不同。以字面中心校準，避免捲動後整列跳動。 */
+      @media (hover: none) and (pointer: coarse) {
+        .label-cap > .gl-region-off {
+          height: calc(1.35em + 4px); line-height: 15.5px; padding-block: 0;
+        }
+        :where(#glRegionSec,#glHhSec,#ytRegionSec).section:not(.is-off) > .label-cap > .badge-lock svg {
+          position: relative; top: .5px;
+        }
+        :where(#glRegionSec,#glHhSec,#ytRegionSec).section:not(.is-off) > .label-cap > .gl-region-off {
+          --status-text-y: .667px; padding-bottom: .5px;
+        }
+        :where(#glRegionSec,#glHhSec,#ytRegionSec).section:not(.is-off) > .label-cap > .gl-region-off::before {
+          inset-block: calc(50% - 9px) auto; height: 19px;
+        }
+        :where(#glRegionSec,#glHhSec,#ytRegionSec).section.is-off { --lock-y: .625px; --status-bg-y: .625px; --status-text-y: .333px; }
+        :where(#glRegionSec,#glHhSec,#ytRegionSec).is-off > .label-cap > .gl-region-off { padding-top: .375px; }
+        :where(#glRegionSec,#glHhSec,#ytRegionSec).section.is-off > .label-cap > .badge-lock svg { position: relative; top: -.0625px; }
+        :where(#glRegionSec,#glHhSec,#ytRegionSec).section.is-off > .label-cap > .gl-region-off::before { inset-block: calc(50% - 9.5625px) auto; height: 19px; }
+        @media (max-width: 400px) {
+          #glRegionSec.is-off { --lock-y: 0px; --status-bg-y: 0px; --status-text-y: -.333px; }
+        }
+      }
+      /* 桌面版有頁面縮放，低密度像素取整另行補償。 */
+      @media (hover: hover) and (pointer: fine) {
+        :where(#glRegionSec,#glHhSec,#ytRegionSec).section { --lock-y: 0.5px; --status-bg-y: 0.5px; --status-text-y: 0.5px; }
+        :where(#glRegionSec,#glHhSec,#ytRegionSec).section.is-off { --lock-y: 1.125px; --status-bg-y: 1px; --status-text-y: 1.125px; }
+      }
+      @media (hover: hover) and (pointer: fine) and (resolution: 1dppx) {
+        .is-app-scaled :where(#glRegionSec,#glHhSec,#ytRegionSec).section { --lock-y: -0.25px; --status-bg-y: 0px; --status-text-y: 0px; }
+        .is-app-scaled :where(#glRegionSec,#glHhSec,#ytRegionSec).section.is-off { --lock-y: 1.25px; --status-bg-y: 1.25px; --status-text-y: 1px; }
+        .is-app-scaled #glHhSec.is-off { --status-text-y: 1.5px; }
+      }
+      @media (hover: hover) and (pointer: fine) and (resolution: 1dppx) and (min-width: 800px) and (max-width: 863px) {
+        .is-app-scaled #glRegionSec:not(.is-off) { --lock-y: 0px; }
+        .is-app-scaled :where(#glRegionSec,#glHhSec,#ytRegionSec).section { --lock-y: -0.45px; --status-bg-y: 0px; --status-text-y: 0px; }
+        .is-app-scaled :where(#glRegionSec,#glHhSec,#ytRegionSec).section.is-off { --lock-y: 0.5px; --status-bg-y: 0.625px; --status-text-y: 0.75px; }
+        .is-app-scaled #glHhSec.is-off { --status-text-y: 0.5px; }
+      }
+      @media (hover: hover) and (pointer: fine) and (resolution: 1.25dppx) {
+        .is-app-scaled :where(#glRegionSec,#glHhSec,#ytRegionSec).section { --lock-y: 0px; --status-bg-y: 0px; --status-text-y: -0.25px; }
+        .is-app-scaled #glRegionSec:not(.is-off) { --lock-y: 0.4px; --status-bg-y: 0.5px; --status-text-y: 0.666px; }
+        .is-app-scaled :where(#glRegionSec,#glHhSec,#ytRegionSec).section.is-off { --lock-y: 1px; --status-bg-y: 0.85px; --status-text-y: 1.1px; }
+        .is-app-scaled #ytRegionSec.is-off { --status-text-y: 1.5px; }
+        #ytRegionSec:not(.is-off) { --status-text-y: 0px; }
+      }
+      @media (hover: hover) and (pointer: fine) and (resolution: 1.5dppx) {
+        .is-app-scaled #glRegionSec:not(.is-off) { --lock-y: 0.8px; --status-bg-y: 1px; --status-text-y: 0.666px; }
+        .is-app-scaled #ytRegionSec:not(.is-off) { --lock-y: 0.5px; --status-bg-y: 0.25px; --status-text-y: 0.5px; }
+      }
+      /* 桌機特定縮放的像素取整，只移同列齒輪圖案，不移按鈕。 */
+      @media (hover: hover) and (pointer: fine) {
+        @media (resolution: 1dppx) and (min-width: 800px) and (max-width: 863px) {
+          .is-app-scaled #ytRegionSec:not(.is-off) #ytRegionSetBtn::before { content: ""; position: absolute; inset: 3px; }
+          .is-app-scaled #ytRegionSec:not(.is-off) #ytRegionSetBtn svg { pointer-events: none; translate: 0 -.9px; }
+        }
+        @media (resolution: 1.25dppx) {
+          .is-app-scaled :is(#glHhSec, #ytRegionSec):not(.is-off) .yt-gear-btn::before { content: ""; position: absolute; inset: 3px; }
+          .is-app-scaled :is(#glHhSec, #ytRegionSec):not(.is-off) .yt-gear-btn svg { pointer-events: none; translate: 0 -.55px; }
+        }
+        @media (resolution: 1.5dppx) {
+          .is-app-scaled :is(#glRegionSec, #glHhSec).is-off .yt-gear-btn::before { content: ""; position: absolute; inset: 2px; }
+          .is-app-scaled :is(#glRegionSec, #glHhSec).is-off .yt-gear-btn svg { pointer-events: none; translate: 0 .55px; }
+        }
+      }
+    }
+
     /* 只為開啟中的長頁面準備捲動層。保留原生捲動與字型繪製。 */
     @media (hover: hover) and (pointer: fine) {
       .spec-sheet:not([hidden]) > .spec-sheet-scroll {
@@ -8376,7 +8465,7 @@ const loanHaptics = (() => {
 
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2027.01.02F";
+const APP_VERSION = "2027.01.02G";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
