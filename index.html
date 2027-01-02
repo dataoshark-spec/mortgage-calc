@@ -5304,7 +5304,7 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
       <div class="yt-fold" id="ytRateFold">
         <button type="button" class="yt-fold-head" id="ytRateFoldHead" aria-expanded="false">
           <span class="yt-cap-no">③</span>青安利率設定
-          <span class="yt-fold-sub" id="ytRateFoldSub">基準 1.72%</span>
+          <span class="yt-fold-sub" id="ytRateFoldSub">基準 1.845%</span>
           <span class="yt-arrow" aria-hidden="true"><svg viewBox="0 0 12 14" width="100%" height="14" aria-hidden="true"><path d="M1 3.65 L11 3.65 L6 11.5 Z" fill="currentColor" stroke="currentColor" stroke-width=".55" stroke-linejoin="round"/></svg></span>
         </button>
         <div class="yt-fold-body">
@@ -5325,7 +5325,7 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
             </div>
           </div>
           <div class="yt-formula" id="ytFormula">
-            <div class="yt-f-row"><span>基準利率 <b id="ytFBase">1.72</b><span class="yt-f-pct">%</span></span><i>＋</i><span>銀行利差 <b>0.555</b><span class="yt-f-pct">%</span></span><i>＝</i><span class="yt-f-out"><span class="yt-f-lab">原始青安貸款利率</span><b id="ytFOrig">2.275</b><span class="yt-f-pct">%</span></span></div>
+            <div class="yt-f-row"><span>基準利率 <b id="ytFBase">1.845</b><span class="yt-f-pct">%</span></span><i>＋</i><span>銀行利差 <b>0.555</b><span class="yt-f-pct">%</span></span><i>＝</i><span class="yt-f-out"><span class="yt-f-lab">原始青安貸款利率</span><b id="ytFOrig">2.4</b><span class="yt-f-pct">%</span></span></div>
             <div class="yt-f-note" id="ytFNote" hidden>部分青安利率已手動修改，實際以下方五格為準</div>
           </div>
           <p class="yt-note"><em>基準利率</em> 以中華郵政股份有限公司 2 年期定期儲金額度未達 500 萬元機動利率為準。</p>
@@ -6154,7 +6154,7 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
     <div class="yt-set-title" id="ytBaseSetTitle">預設基準利率</div>
     <div class="field">
       <div class="input-box">
-        <input type="text" id="ytBaseDefault" class="calc-field" value="1.72" readonly inputmode="none" autocomplete="off">
+        <input type="text" id="ytBaseDefault" class="calc-field" value="1.845" readonly inputmode="none" autocomplete="off">
         <span class="unit">%</span>
       </div>
     </div>
@@ -8518,8 +8518,12 @@ const loanHaptics = (() => {
 
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2027.01.03A";
+const APP_VERSION = "2027.01.03B";
 const STANDARD_LOAN_RATE = 3;
+// 青安 3.0，中華郵政二年期定期儲金未達 500 萬元機動利率（115.12.23 起）。
+const BASE_OFFICIAL = 1.845;
+const BASE_DEFAULT_KEY = 'youth_base_default_v1';
+const PRIOR_YOUTH_BASE = 1.72;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
 { name: '臺北市', amount: '8000', ratio: '40', grace: '0' },
@@ -8656,8 +8660,8 @@ function VERSION_LINE_TEXT() { return '貸款試算 · 更新日 ' + APP_VERSION
         for (const [field, value] of Object.entries(parseDefault(key, values[key] ?? null))) cells[key + '.' + field] = { value, rev: 0 };
       } else {
         let value = values[key] ?? null;
-        if (key === 'youth_base_default_v1') {
-          value = frozenBaseDefault(value ?? '1.72');
+        if (key === BASE_DEFAULT_KEY) {
+          value = frozenBaseDefault(value ?? BASE_OFFICIAL);
         }
         if (key.startsWith('mortgage_badge_lock_')) {
           value = value ?? '0';
@@ -8994,11 +8998,27 @@ function VERSION_LINE_TEXT() { return '貸款試算 · 更新日 ' + APP_VERSION
               return saved[key] == null || !own(JSON.parse(saved[key]), 'rate');
             } catch (_) { return false; }
           });
-          if (rates.length) {
+          // 青安齒輪只更新舊系統預設。保留有異動紀錄、舊版匯入及尚待寫入的值。
+          const upgradeYouthBase = () => {
+            const cell = existing.settings[BASE_DEFAULT_KEY];
+            if (cell.rev !== 0 || cell.value !== String(PRIOR_YOUTH_BASE) || legacyPending
+                || pending?.changes[BASE_DEFAULT_KEY] || recovery?.changes[BASE_DEFAULT_KEY]) return false;
+            const source = existing.migration.source;
+            if (source === 'fresh' || source === 'reset') return true;
+            if (source !== 'legacy') return false;
+            const raw = data[ORIGINALS].captured;
+            try {
+              if (raw.latest === null) return raw.standalone[BASE_DEFAULT_KEY] === null;
+              return !own(parseLegacy(raw.latest).values, BASE_DEFAULT_KEY);
+            } catch (_) { return false; }
+          };
+          const updateBase = upgradeYouthBase();
+          if (rates.length || updateBase) {
             existing.revision++;
             for (const key of rates) existing.settings[key + '.rate'] = { value: DEFAULTS[key].rate, rev: existing.revision };
+            if (updateBase) existing.settings[BASE_DEFAULT_KEY] = { value: String(BASE_OFFICIAL), rev: existing.revision };
           }
-          if (existing.protocol !== 3 || rates.length) { existing.protocol = 3; store.put(existing, RECORD); }
+          if (existing.protocol !== 3 || rates.length || updateBase) { existing.protocol = 3; store.put(existing, RECORD); }
           if (threshold.changed) store.put(threshold.record, 'thresholds');
           return { record: existing, value: threshold.value };
         }
@@ -21595,10 +21615,7 @@ window.addEventListener('resize', () => {
   let ytIssues = {};
   /* 「清空數值」前的原本數值，與試算數值分開存 */
   const CLEAR_STORE = 'youth_clear_snapshot_v3';
-  /* 預設基準利率：清空數值後自動帶回的值。1.72% 為財政部公告之基準利率
-     （中華郵政 2 年期定期儲金額度未達 500 萬元機動利率，113.3.27 起）。 */
-  const BASE_DEFAULT_KEY = 'youth_base_default_v1';
-  const BASE_OFFICIAL = 1.72;
+  // 首次使用、齒輪與清空數值共用上方的青安基準利率預設。
   /* 齒輪的「儲存」鈕本來就用 RATE_MIN／RATE_MAX 把關，讀取端卻另寫一套 0～20，
      兩邊標準不一致：存進去要 0.01～16，讀出來卻連 17、20、0 都放行。
      這裡改成與欄位同一組界線，不再自寫範圍。
@@ -24361,7 +24378,7 @@ window.addEventListener('resize', () => {
      stepsTouched 全 false，身分／還款方式／資格答案採指定清空選項；
      同時辨識舊版沿用快照選項的清空框架，保護升級前的還原點。
      只要有一項對不上，就是使用者真的改過。 */
-  function looksLikeFreshClear(snap) {
+  function looksLikeFreshClear(snap, expectedBase = loadBaseDefault()) {
     if (!snap || typeof snap !== 'object') return false;
     if (genRateType !== 'single' || !Array.isArray(genSegments) || genSegments.length !== 0) return false;
     const sf = (snap.f && typeof snap.f === 'object' && !Array.isArray(snap.f)) ? snap.f : {};
@@ -24369,10 +24386,10 @@ window.addEventListener('resize', () => {
     // 除自動回填欄位外，其餘必須都是空的
     if (FIELDS.some((id) => auto.indexOf(id) < 0 && raw(Y(id)) !== '')) return false;
     // 基準必須還是預設值（使用者手動改成 3 就對不上）
-    if (String(raw(Y('#ytBase'))) !== String(loadBaseDefault())) return false;
+    if (String(raw(Y('#ytBase'))) !== String(expectedBase)) return false;
     // 五段必須仍是自動推導，沒有任何一段被手動改過
     if (stepsTouched.some(Boolean)) return false;
-    const autoRates=derivedSteps(loadBaseDefault());
+    const autoRates=derivedSteps(expectedBase);
     // 依清空既有規則，超限自動階梯會留下錯誤證據並清空；仍是剛清空框架。
     if(STEP_IDS.some((id,i)=>{
       const text=String(autoRates[i]);
@@ -24567,6 +24584,16 @@ window.addEventListener('resize', () => {
   syncChoices(); clampInputs(); syncSteps(false, true); markStale();
   if (typeof window.__syncRestoreBtn === 'function') window.__syncRestoreBtn();
   const spEl = Y('#ytSpread'); if (spEl) spEl.value = SPREAD;   // 與計算共用同一常數
+  // 僅同步舊版剛清空、未再編輯的空表單。原試算、還原快照及手動階梯不改寫。
+  if (ytCleared && !ytDirtySinceClear
+      && Object.keys(ytIssues).every(k => (k === 'region' || k === '#ytShare')
+        && JSON.stringify(ytIssues[k]) === JSON.stringify(ytCleared.invalid?.[k]))
+      && (ytClearBaseline === null || ytClearBaseline === ytStateFingerprint())
+      && loadBaseDefault() === BASE_OFFICIAL && looksLikeFreshClear(ytCleared, PRIOR_YOUTH_BASE)) {
+    setCalcFieldStoredValue(Y('#ytBase'), BASE_OFFICIAL);
+    syncSteps(true);
+    setClearBaseline(ytStateFingerprint());
+  }
   persist();ytObservedFingerprint=ytStateFingerprint();
   /* 舊版缺少或損壞清空基準時，只在啟動確認尚未修改且確實為清空狀態，
      才補記這一刻的原始條件。之後改值再改回也能和固定基準比較；
