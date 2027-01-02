@@ -3949,7 +3949,7 @@ if ("serviceWorker" in navigator) {
     #bdResults .bd-assessment-grid .summary-item .value, .export-capture[data-export-mode="burden"] .bd-assessment-grid .summary-item .value { font-size: clamp(1rem, 4.8vw, 1.18rem); line-height: 1.3; overflow-wrap: anywhere; }
 
   
-    /* 青安設定只由齒輪接收指標，標題文字不連動。 */
+    /* 標題不代按齒輪或預設按鈕。 */
     #modeYouth .field > label:has(> #ytBaseSetBtn) { pointer-events: none; }
     #ytBaseSetBtn { pointer-events: auto; }
     /* 基準與齒輪預設不同時才提示。僅為說明，不擴大齒輪的點擊範圍。 */
@@ -3959,7 +3959,12 @@ if ("serviceWorker" in navigator) {
       font-size: 10.5px; font-weight: 600; line-height: 1; letter-spacing: 0;
       white-space: nowrap; background: #FFF1D6; color: #895812;
     }
-    #ytBaseCustom[hidden] { display: none; }
+    #ytBaseCustom[hidden], #ytBasePreset[hidden] { display: none; }
+    #ytBasePreset { margin-left: 2px; }
+    @media (max-width: 350px) {
+      #modeYouth .field > label:has(> #ytBasePreset:not([hidden])) { gap: 1px; font-size: 12px; }
+      #ytBasePreset { margin-left: 3px; padding-inline: 3px; }
+    }
     #ytRateFold.base-custom .input-box:has(> #ytBase) { background-color: #FFF8DF; }
     #ytRateFold.base-custom #ytRateFoldSub {
       display: inline-flex; align-items: center; justify-content: flex-end;
@@ -4009,6 +4014,16 @@ if ("serviceWorker" in navigator) {
       #ytRateFold.base-custom #ytRateFoldHead .yt-arrow { font-size: 10.5px; }
     }
 
+    /* 只校正空白提示的字面中心，不改有值或自訂時的箭頭。 */
+    #ytRateFold:has(#ytBasePreset:not([hidden])) .yt-arrow { translate: 0 .75px; }
+    @media (hover: hover) and (pointer: fine) and (min-resolution: 1.1dppx) {
+      #ytRateFold:has(#ytBasePreset:not([hidden])) .yt-arrow { translate: 0 .2px; }
+    }
+    @media (max-width: 350px) {
+      #ytRateFold:has(#ytBasePreset:not([hidden])) #ytRateFoldHead { padding-inline: 4px; gap: 3px; font-size: 12px; }
+      #ytRateFold:has(#ytBasePreset:not([hidden])) #ytRateFoldSub { font-size: 10.5px; line-height: 15px; position: relative; top: 1px; }
+      #ytRateFold:has(#ytBasePreset:not([hidden])) .yt-arrow { translate: 0 .4px; }
+    }
     /* 三個步驟沿用同一字級斷點與底框，保留利率摘要和展開箭頭。 */
     #modeYouth .yt-cap, #ytRateFoldHead {
       font-family: inherit; font-weight: 700; line-height: 22px;
@@ -5295,7 +5310,7 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
         <div class="yt-fold-body">
           <div class="form-grid">
             <div class="field">
-              <label>基準利率<button type="button" class="yt-gear-btn" id="ytBaseSetBtn" title="設定預設基準利率" aria-label="設定預設基準利率"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><span id="ytBaseCustom" hidden>自訂</span></label>
+              <label>基準利率<button type="button" class="yt-gear-btn" id="ytBaseSetBtn" title="設定預設基準利率" aria-label="設定預設基準利率"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button><button type="button" id="ytBasePreset" class="yt-cap-max" title="帶入預設基準利率" aria-label="帶入預設基準利率" hidden>預設</button><span id="ytBaseCustom" hidden>自訂</span></label>
               <div class="input-box">
                 <input type="text" id="ytBase" class="calc-field" value="" readonly inputmode="none" autocomplete="off">
                 <span class="unit">%</span>
@@ -8501,7 +8516,7 @@ const loanHaptics = (() => {
 
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2027.01.02H";
+const APP_VERSION = "2027.01.02I";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
@@ -21793,18 +21808,22 @@ window.addEventListener('resize', () => {
   function originalYouthRate(base) { return Math.round((base + SPREAD) * 1000) / 1000; }
   function derivedSteps(base) { return SUBSIDY.map((s) => Math.round((base + SPREAD - s) * 1000) / 1000); }
   // 只讀取目前生效的齒輪值。顯示提示不寫回設定，也不改動任何階梯。
+  function baseHintPreset() {
+    try { return baseDefaultOf(appStorage.getItem(BASE_DEFAULT_KEY)) ?? BASE_OFFICIAL; }
+    catch (_) { return BASE_OFFICIAL; }
+  }
   function syncBaseHint() {
     const field = Y('#ytBase');
     const hasBase = raw(field) !== '';
     const base = num(field);
-    let preset = BASE_OFFICIAL;
-    try { preset = baseDefaultOf(appStorage.getItem(BASE_DEFAULT_KEY)) ?? BASE_OFFICIAL; } catch (_) {}
+    const preset = baseHintPreset();
+    Y('#ytBasePreset').hidden = hasBase;
     const custom = hasBase && !own(ytIssues, '#ytBase') && base !== preset;
     Y('#ytRateFold').classList.toggle('base-custom', custom);
     Y('#ytBaseCustom').hidden = !custom;
     const sub = Y('#ytRateFoldSub');
     if (!custom) {
-      sub.textContent = hasBase ? '基準利率 ' + base + '%' : '基準利率';
+      sub.textContent = hasBase ? '基準利率 ' + base + '%' : '預設基準利率 ' + preset + '%';
       return;
     }
     const saved = document.createElement('span'), trial = document.createElement('strong');
@@ -21900,6 +21919,29 @@ window.addEventListener('resize', () => {
   document.addEventListener('app:relayout', () => clampInputs());
 
   /* 點徽章＝把該欄位填成默認值（與一般貸款同一套操作） */
+  // 觸控瀏覽器可能將空隙中的點擊吸附到鄰近按鈕，按下時先核對實際落點。
+  const baseLabel = Y('#ytBasePreset').parentElement;
+  let missedBaseButton = false;
+  baseLabel.addEventListener('pointerdown', e => {
+    missedBaseButton = false;
+    if (e.pointerType !== 'touch' || Y('#ytBasePreset').hidden) return;
+    const button = e.target.closest('button');
+    if (button) missedBaseButton = !button.contains(document.elementFromPoint(e.clientX, e.clientY));
+  }, {capture:true, passive:true});
+  baseLabel.addEventListener('click', e => {
+    if (missedBaseButton && e.detail && !Y('#ytBasePreset').hidden) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+    missedBaseButton = false;
+  }, true);
+  Y('#ytBasePreset').addEventListener('click', () => {
+    const field = Y('#ytBase');
+    if (raw(field) !== '') return;
+    setCalcFieldStoredValue(field, baseHintPreset());
+    onChange({target:field});
+    loanHaptics.tap(12);
+  });
   Y('#ytTermMax')?.addEventListener('click', () => {
     const beforeBadge = getCalcFieldNumeric(Y('#ytTerm'));
     setCalcFieldStoredValue(Y('#ytTerm'), getBadgeDefault('youth', 'term', GL_DEFAULT_TERM));clearYouthIssue('#ytTerm');
