@@ -4106,6 +4106,24 @@ if ("serviceWorker" in navigator) {
       .is-app-scaled #appShell .is-off .yt-gear-btn svg { position: relative; top: .6px; }
     }
 
+    /* 基準利率只讓齒輪跟隨標題字型的基線，保留按鈕原有的大小與位置。
+       16px 圖示的中央對準半個大寫字高，再補償按鈕原有的上移。 */
+    @media (hover: none) and (pointer: coarse) {
+      #ytBaseSetBtn { display: inline-block; font: inherit; text-align: center; }
+      /* 保留原 SVG 在圓形按鈕邊緣的點擊範圍，只有圖案移動。 */
+      #ytBaseSetBtn::before { content: ""; position: absolute; inset: 3px; }
+      #ytBaseSetBtn svg {
+        pointer-events: none; display: inline-block; margin-block: -8px;
+        vertical-align: .36em; vertical-align: .5cap;
+        transform: translateY(.75px);
+      }
+    }
+    @media (hover: none) and (pointer: coarse) and (max-width: 400px) {
+      /* 兩個審查皆關閉時，上一列縮字後下一列的齒輪略高。 */
+      #glRegionSec.is-off + #glHhSec.is-off #glHhSetBtn::before { content: ""; position: absolute; inset: 2px; }
+      #glRegionSec.is-off + #glHhSec.is-off #glHhSetBtn svg { pointer-events: none; transform: translateY(.75px); }
+    }
+
     /* 編輯階梯利率和門檻後才出現的標記。 */
     #modeYouth .yt-step.edited .yt-step-sub { display: flex; flex-wrap: wrap; align-items: center; }
     #modeYouth .yt-step.edited .yt-step-edit, .yt-set .threshold-source-badge:not([hidden]) {
@@ -8345,7 +8363,7 @@ const loanHaptics = (() => {
 
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2027.01.02D";
+const APP_VERSION = "2027.01.02E";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
