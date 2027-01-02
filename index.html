@@ -2073,6 +2073,7 @@ if ("serviceWorker" in navigator) {
       margin-bottom: 8px;
     }
     .yt-set-card .yt-note { margin: 8px 0 0; }
+    #ytShareSetCard > .yt-note { margin-top: 12px; line-break: strict; text-wrap: pretty; }
     .yt-set-actions {
       display: flex;
       gap: 8px;
@@ -6136,7 +6137,9 @@ html.loan-modal-open body.is-app-scaled{overflow-x:visible}
         <span class="unit">%</span>
       </div>
     </div>
-    <p class="yt-note"><em>持買比率</em> 指本次購屋自己買下、登記在名下的所有權比率。與他人共同購屋且僅一人符合資格時，優惠額度按此比率核貸。</p>
+    <p class="yt-note"><em>持買比率</em> 指本次購屋登記於本人名下的建物所有權比例。與他人共同購屋且僅本人符合青安貸款資格時，優惠貸款額度<span class="nw">上限依此比例計算。</span></p>
+    <p class="yt-note"><em>一般貸款</em> 指超出青安優惠貸款額度的部分。本試算假設超出青安優惠額度的金額<span class="nw">（一般貸款）</span>均由本人<span class="nw">全額申貸</span>，不依持買比率分攤。如有共同分擔需求，<span class="nw">請依雙方約定比例另行計算。</span></p>
+    <p class="yt-note"><em>6 年補貼期間預計省下利息</em> 依實際試算的青安貸款金額計算，調整持買比率可能影響<span class="nw">預計省下的利息。</span></p>
     <p class="yt-note">本設定獨立保存，不會被上方 <em>清空數值</em> 清除。</p>
     <div class="yt-set-actions gl-set-actions">
       <button type="button" class="yt-set-ghost" id="ytShareSetReset">恢復預設</button>
@@ -8515,7 +8518,7 @@ const loanHaptics = (() => {
 
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2027.01.02J";
+const APP_VERSION = "2027.01.03A";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
