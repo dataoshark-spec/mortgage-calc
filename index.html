@@ -4118,10 +4118,23 @@ if ("serviceWorker" in navigator) {
         transform: translateY(.75px);
       }
     }
-    @media (hover: none) and (pointer: coarse) and (max-width: 400px) {
-      /* 兩個審查皆關閉時，上一列縮字後下一列的齒輪略高。 */
-      #glRegionSec.is-off + #glHhSec.is-off #glHhSetBtn::before { content: ""; position: absolute; inset: 2px; }
-      #glRegionSec.is-off + #glHhSec.is-off #glHhSetBtn svg { pointer-events: none; transform: translateY(.75px); }
+    /* 觸控版的審查標題。只移動齒輪，原 SVG 的命中範圍留在原位。 */
+    @media (hover: none) and (pointer: coarse) {
+      .section:not(.is-off) > .label-cap > :is(#glRegionSetBtn, #glHhSetBtn, #ytRegionSetBtn)::before {
+        content: ""; position: absolute; inset: 3px;
+      }
+      .section:not(.is-off) > .label-cap > :is(#glRegionSetBtn, #glHhSetBtn, #ytRegionSetBtn) svg {
+        pointer-events: none; transform: translateY(.333px);
+      }
+      @media (max-width: 400px) {
+        /* 未啟用時只有縮字的高價住宅及兩項都關閉的貸款戶數需要微調。 */
+        #glRegionSec.is-off #glRegionSetBtn::before,
+        #glRegionSec.is-off + #glHhSec.is-off #glHhSetBtn::before {
+          content: ""; position: absolute; inset: 2px;
+        }
+        #glRegionSec.is-off #glRegionSetBtn svg { pointer-events: none; transform: translateY(.333px); }
+        #glRegionSec.is-off + #glHhSec.is-off #glHhSetBtn svg { pointer-events: none; transform: translateY(1px); }
+      }
     }
 
     /* 編輯階梯利率和門檻後才出現的標記。 */
@@ -8363,7 +8376,7 @@ const loanHaptics = (() => {
 
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2027.01.02E";
+const APP_VERSION = "2027.01.02F";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
