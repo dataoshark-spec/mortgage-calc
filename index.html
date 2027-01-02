@@ -2232,8 +2232,7 @@ if ("serviceWorker" in navigator) {
       text-align: left;
       font-variant-numeric: tabular-nums;
     }
-    .payment-table.tappable { cursor: pointer; -webkit-tap-highlight-color: rgba(46,107,87,.12); }
-    .payment-table.tappable:active { background: #f0f7f4; }
+    .payment-table.tappable { cursor: pointer; -webkit-tap-highlight-color: transparent; }
     .payment-head span i {
       font-style: normal;
       font-size: .82em;
@@ -8516,7 +8515,7 @@ const loanHaptics = (() => {
 
 const thresholdSettings = createThresholdUI();
 (async () => {
-const APP_VERSION = "2027.01.02I";
+const APP_VERSION = "2027.01.02J";
 const STANDARD_LOAN_RATE = 3;
 // The same catalog initializes both a fresh installation and an atomic data reset.
 const LUX_DEFAULT_ROWS = [
